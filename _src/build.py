@@ -29,6 +29,7 @@ HERO = {
 TPL = """<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
+<meta name="google-site-verification" content="cFPtjvXFFQF5cE_4Yyj05N3hvM69ZVhWwdzmwA03vy0">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{title}</title>
