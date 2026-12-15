@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://tahsin-pqc.github.io/ribh-market/sitemap.xml

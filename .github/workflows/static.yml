@@ -1,0 +1,33 @@
+name: static pages
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'data/**'
+      - 'static.py'
+      - 'chunks.py'
+      - 'assets/static.css'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  gen:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: generate static pages
+        run: python3 static.py
+      - name: split catalogue into on-demand chunks
+        run: python3 chunks.py
+      - name: commit pages
+        run: |
+          git config user.name "ribh-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A p c deals sitemap.xml robots.txt data/eg data/ae
+          if git diff --quiet --cached; then echo "nothing to commit"; exit 0; fi
+          git commit -m "static pages: $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push
