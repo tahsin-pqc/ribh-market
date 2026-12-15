@@ -4,8 +4,7 @@ on:
     branches: [main]
     paths:
       - 'data/**'
-      - 'static.py'
-      - 'chunks.py'
+      - '_src/**'
       - 'assets/static.css'
   workflow_dispatch:
 permissions:
@@ -20,9 +19,9 @@ jobs:
         with:
           python-version: '3.11'
       - name: generate static pages
-        run: python3 static.py
+        run: python3 _src/static.py
       - name: split catalogue into on-demand chunks
-        run: python3 chunks.py
+        run: python3 _src/chunks.py
       - name: commit pages
         run: |
           git config user.name "ribh-bot"
