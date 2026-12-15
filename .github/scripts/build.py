@@ -29,7 +29,6 @@ HERO = {
 TPL = """<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta name="google-site-verification" content="cFPtjvXFFQF5cE_4Yyj05N3hvM69ZVhWwdzmwA03vy0">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{title}</title>
@@ -121,7 +120,7 @@ TPL = """<!doctype html>
 
   <nav class="catindex" aria-label="الأقسام">
     <h2>الأقسام</h2>
-    <p style="margin:0 0 12px"><a class="dealslink" href="https://tahsin-pqc.github.io/ribh-market/deals/{cc}/">أكبر الخصومات النهاردة ←</a></p>
+    {dealslink}
     <ul>{catlinks}</ul>
   </nav>
 
@@ -214,6 +213,7 @@ def main():
             else:
                 nav.append(f'<a href="{href}">{o["name"]}</a>')
         h1, lede = HERO[c["key"]]
+        pre = "../" if c["dir"] else ""
         html = TPL.format(
             title=f'رِبح — سوق {c["name"]} · منتجات حقيقية بأسعار المتاجر',
             desc=f'{len(d["products"])} منتج حقيقي من متاجر {c["name"]}، بسعر المتجر وبلينك مباشر. رِبح مش بيبيع ومش بيشحن.',
@@ -221,6 +221,8 @@ def main():
             nav="".join(nav),
             h1=h1, lede=lede,
             ncat=len(cats),
+            dealslink=(f'<p style="margin:0 0 12px"><a class="dealslink" href="{pre}deals/{c["key"]}/">أكبر الخصومات النهاردة ←</a></p>'
+                       if d["products"] else ""),
             updated=meta.get("updated", "—"),
             source=meta.get("source", "—"),
             file=c["file"], v=v, track=TRACK, cc=c["key"],
@@ -228,7 +230,7 @@ def main():
             ogimg=(d["products"][0][4] if d["products"] else "https://tahsin-pqc.github.io/ribh-market/assets/og.png"),
             firstcards=first_page(d, c["key"]),
             catlinks="".join(
-                f'<li><a href="https://tahsin-pqc.github.io/ribh-market/c/{c["key"]}/{CATSLUG.get(x, "all")}/">{x}</a></li>'
+                f'<li><a href="{pre}c/{c["key"]}/{CATSLUG.get(x, "all")}/">{x}</a></li>'
                 for x in sorted(cats)),
         )
         outdir = ROOT / c["dir"] if c["dir"] else ROOT
