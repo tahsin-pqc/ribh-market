@@ -35,9 +35,9 @@ TPL = """<!doctype html>
 <meta name="description" content="{desc}">
 <meta name="theme-color" content="#F7F6F1">
 <link rel="canonical" href="{canon}">
-<link rel="alternate" hreflang="ar-EG" href="https://tahsin-pqc.github.io/ribh-market/">
-<link rel="alternate" hreflang="ar-AE" href="https://tahsin-pqc.github.io/ribh-market/ae/">
-<link rel="alternate" hreflang="x-default" href="https://tahsin-pqc.github.io/ribh-market/">
+<link rel="alternate" hreflang="ar-EG" href="https://rebh.pages.dev/">
+<link rel="alternate" hreflang="ar-AE" href="https://rebh.pages.dev/ae/">
+<link rel="alternate" hreflang="x-default" href="https://rebh.pages.dev/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="رِبح">
 <meta property="og:locale" content="ar_AR">
@@ -226,8 +226,8 @@ def main():
             updated=meta.get("updated", "—"),
             source=meta.get("source", "—"),
             file=c["file"], v=v, track=TRACK, cc=c["key"],
-            canon=("https://tahsin-pqc.github.io/ribh-market/" + (c["dir"] + "/" if c["dir"] else "")),
-            ogimg=(d["products"][0][4] if d["products"] else "https://tahsin-pqc.github.io/ribh-market/assets/og.png"),
+            canon=("https://rebh.pages.dev/" + (c["dir"] + "/" if c["dir"] else "")),
+            ogimg=(d["products"][0][4] if d["products"] else "https://rebh.pages.dev/assets/og.png"),
             firstcards=first_page(d, c["key"]),
             catlinks="".join(
                 f'<li><a href="{pre}c/{c["key"]}/{CATSLUG.get(x, "all")}/">{x}</a></li>'
