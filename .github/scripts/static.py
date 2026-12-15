@@ -5,7 +5,7 @@ import json, os, pathlib, html, re, datetime
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]  # repo root; this file lives in .github/scripts/
 DATA = ROOT / "data"
-BASE = "https://tahsin-pqc.github.io/ribh-market"
+BASE = "https://rebh.pages.dev"
 TRACK = ("utm_campaign=CMP2ce0b63a6a1anoon&utm_medium=AFFc3620bbcfc99"
          "&adjust_deeplink_js=1&utm_source=C1000264L")
 # words that actually appear in a product title for that category; used only to rank the
