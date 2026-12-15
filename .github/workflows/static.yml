@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: clear old output (so trimmed products are really removed)
+        run: rm -rf p c deals data/eg data/ae
       - name: generate static pages
         run: python3 .github/scripts/static.py
       - name: split catalogue into on-demand chunks
