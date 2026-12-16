@@ -3,6 +3,7 @@
 """Static, crawler-readable pages for رِبح: one per product, per category, per country."""
 import json, os, pathlib, html, re, datetime
 from urllib.parse import quote
+from toppage import HTML as TOP_HTML
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]  # repo root; this file lives in .github/scripts/
 DATA = ROOT / "data"
@@ -202,6 +203,10 @@ def product_page(cc, p, cat_items=None, prev=None):
             rel = (f'<h2 class="rel-h">حاجات تانية من {esc(cat)}</h2>'
                    f'<p class="rel-p">أقرب {len(near)} منتج لسعره في نفس القسم، وكل واحد بيفتح على صفحته هنا.</p>'
                    f'<div class="grid">{cards}</div>')
+    hit_js = ('<script>(function(){var H="%sapi/hit?id=%s&cc=%s";'
+              'function s(t){try{navigator.sendBeacon?navigator.sendBeacon(H+"&t="+t):fetch(H+"&t="+t,{keepalive:true})}catch(e){}}'
+              's("v");document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a.buy"):null;if(a)s("c");},true);})();</script>'
+              % (rp, pid(href), cc))
     out += f"""<div class="single">
 <p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> ← <a href="{cat_url}">{esc(cat)}</a></p>
 <h1>{esc(name)}</h1>
@@ -209,7 +214,8 @@ def product_page(cc, p, cat_items=None, prev=None):
 <p class="priceline">{money(price)} <span style="font-size:15px;color:#6C736B">{c['cur']}</span>{f' <s>{money(old)}</s>' if old and old > price else ''}</p>
 <p class="specs">{esc(c['merchant'])} · {esc(cat)}</p>
 <p class="state">آخر تحقق من السعر: {UPDATED_AR}{prev_note} · <a href="{rp}contact/?about={quote(name)}">الإبلاغ عن سعر غير صحيح</a></p>
-<a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener">شوف عند {esc(c['merchant'])} ↗</a>
+<a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={pid(href)}&amp;cc={cc}">شوف عند {esc(c['merchant'])} ↗</a>
+{hit_js}
 <p class="aff">لينك أفلييت</p>
 {rel}
 <p class="note">السعر والصورة اللي قريناهم من {esc(c['merchant'])} يوم {UPDATED_AR}، والسعر المعتمد هو اللي على صفحة المتجر وقت الشراء. الشراء والدفع والشحن كلهم عند المتجر، ورِبح مش بياخد منك أي زيادة. لو اللينك مش فاتح، دوّر على اسم المنتج عند المتجر.</p>
@@ -514,6 +520,8 @@ def main():
         sm.append(f"<url><loc>{u}</loc><lastmod>{UPDATED}</lastmod></url>")
     sm.append("</urlset>")
     (ROOT / "sitemap.xml").write_text("\n".join(sm), "utf-8")
+    (ROOT / "top").mkdir(parents=True, exist_ok=True)
+    (ROOT / "top" / "index.html").write_text(TOP_HTML, "utf-8")
     (ROOT / "robots.txt").write_text(
         "User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n" % BASE, "utf-8")
     print("pages:", len(urls), "sitemap entries:", len(urls) + 2)
