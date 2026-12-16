@@ -173,17 +173,8 @@ def product_page(cc, p, cat_items=None):
     big = img + ("&width=600" if "?" in img else "?width=600")
     out = head(f"{name} — {money(price)} {c['cur']} | رِبح", desc, url, big, extra,
                og_type="product", cc=cc, rp=rp)
-    ctx = rel = ""
+    rel = ""
     if cat_items and len(cat_items) > 3:
-        prices = sorted(x[1] for x in cat_items)
-        lo, hi = prices[0], prices[-1]
-        cheaper = sum(1 for x in prices if x < price)
-        pct = int(round(100.0 * cheaper / len(prices)))
-        band = "من أرخص حاجة في القسم" if pct < 25 else (
-            "في النص" if pct < 75 else "من أعلى حاجة في القسم")
-        ctx = (f'<p class="ctx"><b>مكانه في القسم:</b> {esc(cat)} عند {esc(c["merchant"])} فيه '
-               f'{len(cat_items):,} منتج، وأسعاره من {money(lo)} لـ {money(hi)} {c["cur"]}. '
-               f'المنتج ده {band}: أرخص من {pct}% من القسم.</p>')
         near = sorted((x for x in cat_items if x[3] != href), key=lambda x: abs(x[1] - price))[:6]
         if near:
             cards = "".join(
@@ -202,7 +193,6 @@ def product_page(cc, p, cat_items=None):
 <p class="specs">{esc(c['merchant'])} · {esc(cat)}</p>
 <a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener">شوف عند {esc(c['merchant'])} ↗</a>
 <p class="disc">إفصاح: اللينك ده لينك أفلييت. لو اشتريت منه، {esc(c['merchant'])} بيدفع لرِبح عمولة من عنده — مش من جيبك. اللي بتدفعه هو سعر المتجر نفسه ومش بيتغير عشانك.</p>
-{ctx}
 {rel}
 <p class="note">السعر والصورة من {esc(c['merchant'])} وقت الجمع ({UPDATED})، وممكن يتغير. الشراء والدفع والشحن كلهم عند المتجر، ورِبح مش بياخد منك أي زيادة. لو اللينك مش فاتح، دوّر على اسم المنتج عند المتجر.</p>
 </div>"""
