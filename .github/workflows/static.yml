@@ -31,7 +31,7 @@ jobs:
         run: |
           git config user.name "ribh-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add -A p c deals about privacy terms contact best top sitemap.xml robots.txt data/eg data/ae
+          git add -A p c deals about privacy terms contact best top 404.html sitemap.xml robots.txt data/eg data/ae
           if git diff --quiet --cached; then echo "nothing to commit"; exit 0; fi
           git commit -m "static pages: $(date -u +%Y-%m-%dT%H:%MZ)"
           git push
