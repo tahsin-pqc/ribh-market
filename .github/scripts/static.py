@@ -143,7 +143,7 @@ FOOT = """</main>
 <footer class="foot"><div class="wrap">
   <div class="row"><b>رِبح</b><span>سوق بيجمع منتجات من متاجر حقيقية، وكل منتج بيوديك على صفحته عند المتجر. مش بنبيع ومش بنشحن.</span></div>
   <div class="row"><b>الأسعار</b><span>مجموعة يوم 15 ديسمبر 2026 من المتجر نفسه. السعر المعتمد هو اللي على المتجر وقت الشراء.</span></div>
-  <div class="row"><b>الإفصاح</b><span>اللينكات هنا أفلييت: لو اشتريت من لينك، المتجر بيدفع لرِبح عمولة من عنده، والسعر اللي بتدفعه هو سعر المتجر ومش بيتغير بسببنا. التتبّع ما اتأكدش لحد أول أوردر حقيقي.</span></div>
+  <div class="row"><b>الإفصاح</b><span>بعض اللينكات هنا أفلييت، والسعر اللي بتدفعه هو سعر المتجر ومش بيتغير بسببنا.</span></div>
 </div></footer>
 </body></html>
 """
@@ -192,7 +192,7 @@ def product_page(cc, p, cat_items=None):
 <p class="priceline">{money(price)} <span style="font-size:15px;color:#6C736B">{c['cur']}</span>{f' <s>{money(old)}</s>' if old and old > price else ''}</p>
 <p class="specs">{esc(c['merchant'])} · {esc(cat)}</p>
 <a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener">شوف عند {esc(c['merchant'])} ↗</a>
-<p class="disc">إفصاح: اللينك ده لينك أفلييت. لو اشتريت منه، {esc(c['merchant'])} بيدفع لرِبح عمولة من عنده — مش من جيبك. اللي بتدفعه هو سعر المتجر نفسه ومش بيتغير عشانك.</p>
+<p class="aff">لينك أفلييت</p>
 {rel}
 <p class="note">السعر والصورة من {esc(c['merchant'])} وقت الجمع ({UPDATED})، وممكن يتغير. الشراء والدفع والشحن كلهم عند المتجر، ورِبح مش بياخد منك أي زيادة. لو اللينك مش فاتح، دوّر على اسم المنتج عند المتجر.</p>
 </div>"""
