@@ -230,6 +230,24 @@ def product_page(cc, p, cat_items=None, prev=None):
             rel = (f'<h2 class="rel-h">حاجات تانية من {esc(cat)}</h2>'
                    f'<p class="rel-p">أقرب {len(near)} منتج لسعره في نفس القسم، وكل واحد بيفتح على صفحته هنا.</p>'
                    f'<div class="grid">{cards}</div>')
+    by_price = sorted([x for x in (cat_items or []) if x[1]], key=lambda x: x[1])
+    me = the_id
+    rank = next((i + 1 for i, x in enumerate(by_price) if pid(x[3]) == me), None)
+    cheap_rows = []
+    for x in by_price[:5]:
+        o = round((1 - x[1] / x[2]) * 100) if x[2] and x[2] > x[1] else 0
+        on = ' class="on"' if pid(x[3]) == me else ''
+        cheap_rows.append(
+            f'<li{on}><a href="{rp}p/{cc}/{pid(x[3])}/">{esc(short_title(x[0], 7))}</a>'
+            f'<b>{money(x[1])} {c["cur"]}</b>'
+            + (f'<span class="off">خصم {o}%</span>' if o >= 5 else '') + '</li>')
+    ORD = {1: "أرخص واحد", 2: "تاني أرخص", 3: "تالت أرخص", 4: "رابع أرخص", 5: "خامس أرخص"}
+    pos = (f'<p class="cheap-pos">المنتج ده {ORD[rank]} في قسم «{esc(cat)}» في كتالوج رِبح، '
+           f'من إجمالي {len(by_price)} منتج في القسم.</p>') if rank in ORD else ""
+    cheap = (f'<section class="cheap"><h2 class="rel-h">أرخص في القسم</h2>'
+             f'<p class="rel-p">أرخص {len(cheap_rows)} في قسم «{esc(cat)}» في كتالوج رِبح، بالسعر اللي قريناه من المتجر يوم {UPDATED_AR}.</p>'
+             f'<ol class="cheaplist">{"".join(cheap_rows)}</ol>{pos}'
+             f'<p class="note">الترتيب على أسعار كتالوجنا بس، مش على السوق كله.</p></section>')
     hit_js = ('<script>(function(){var H="%sapi/hit?id=%s&cc=%s";'
               'function s(t){try{navigator.sendBeacon?navigator.sendBeacon(H+"&t="+t):fetch(H+"&t="+t,{keepalive:true})}catch(e){}}'
               's("v");document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a.buy"):null;if(a)s("c");},true);})();</script>'
@@ -241,10 +259,11 @@ def product_page(cc, p, cat_items=None, prev=None):
 <p class="priceline">{money(price)} <span style="font-size:15px;color:#6C736B">{c['cur']}</span>{f' <s>{money(old)}</s>' if old and old > price else ''}</p>
 <p class="specs">{esc(c['merchant'])} · {esc(cat)}</p>
 <p class="state">آخر تحقق من السعر: {UPDATED_AR}{prev_note} · <a href="{rp}contact/?about={quote(name)}">الإبلاغ عن سعر غير صحيح</a></p>
-<a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={pid(href)}&amp;cc={cc}">شوف عند {esc(c['merchant'])} ↗</a>
+<a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={pid(href)}&amp;cc={cc}">اشترِ من {esc(c['merchant'])} ↗</a>
 {hit_js}
 <p class="aff">لينك أفلييت</p>
 {rel}
+{cheap}
 <p class="note">السعر والصورة اللي قريناهم من {esc(c['merchant'])} يوم {UPDATED_AR}، والسعر المعتمد هو اللي على صفحة المتجر وقت الشراء. الشراء والدفع والشحن كلهم عند المتجر، ورِبح مش بياخد منك أي زيادة. لو اللينك مش فاتح، دوّر على اسم المنتج عند المتجر.</p>
 </div>"""
     out += FOOT.replace("{rp}", rp)
