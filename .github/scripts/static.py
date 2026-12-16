@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """Static, crawler-readable pages for رِبح: one per product, per category, per country."""
 import json, os, pathlib, html, re, datetime
+from urllib.parse import quote
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]  # repo root; this file lives in .github/scripts/
 DATA = ROOT / "data"
@@ -156,11 +157,14 @@ FOOT = """</main>
 """
 
 
-def product_page(cc, p, cat_items=None):
+def product_page(cc, p, cat_items=None, prev=None):
     c = COUNTRY[cc]
     href, cat, merchant = p[3], p[5], (p[6] if len(p) > 6 else "noon")
     the_id = pid(href)
     name, price, old, img = p[0], p[1], p[2], p[4]
+    prev_note = ""
+    if prev and the_id in prev and abs(prev[the_id] - price) > 0.01:
+        prev_note = f" · السعر اتغير من {money(prev[the_id])} {c['cur']} لـ {money(price)} {c['cur']}"
     url = f"{BASE}/p/{cc}/{the_id}/"
     cat_slug = SLUG.get(cat, "all")
     rp = "../../../"
@@ -204,6 +208,7 @@ def product_page(cc, p, cat_items=None):
 <img class="hero" src="{esc(big)}" alt="{esc(name)}" width="420" height="420" loading="eager">
 <p class="priceline">{money(price)} <span style="font-size:15px;color:#6C736B">{c['cur']}</span>{f' <s>{money(old)}</s>' if old and old > price else ''}</p>
 <p class="specs">{esc(c['merchant'])} · {esc(cat)}</p>
+<p class="state">آخر تحقق من السعر: {UPDATED_AR}{prev_note} · <a href="{rp}contact/?about={quote(name)}">الإبلاغ عن سعر غير صحيح</a></p>
 <a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener">شوف عند {esc(c['merchant'])} ↗</a>
 <p class="aff">لينك أفلييت</p>
 {rel}
@@ -341,6 +346,11 @@ TRUST = [
 (function(){
   var f=document.getElementById('cform'), m=document.getElementById('cmsg'), b=document.getElementById('cbtn');
   if(!f) return;
+  var about=new URLSearchParams(location.search).get('about');
+  if(about){
+    var ta=f.querySelector('textarea[name="message"]');
+    if(ta && !ta.value) ta.value='سعر غير صحيح على صفحة: '+about+'\nاللينك: '+location.origin+'\nالسعر اللي شايفه على المتجر: ';
+  }
   f.addEventListener('submit', function(e){
     e.preventDefault();
     b.disabled=true; m.className='cmsg'; m.textContent='بنبعت…';
@@ -444,6 +454,14 @@ def main():
         for p in prods:
             by_cat.setdefault(p[5], []).append(p)
         HAVE[cc] = set(by_cat.keys())
+        prev_prices = {}
+        hist = sorted((DATA / "history").glob("*.json")) if (DATA / "history").exists() else []
+        if hist:
+            try:
+                snap = json.loads(hist[0].read_text("utf-8")).get(cc, {})
+                prev_prices = {k: v[0] for k, v in snap.items() if isinstance(v, list) and v}
+            except Exception:
+                prev_prices = {}
         body, durl = deals_page(cc, prods)
         outd = ROOT / "deals" / cc / "index.html"
         outd.parent.mkdir(parents=True, exist_ok=True)
@@ -456,7 +474,7 @@ def main():
             out.write_text(body, "utf-8")
             urls.append(url)
         for p in prods:
-            body, url = product_page(cc, p, by_cat.get(p[5]))
+            body, url = product_page(cc, p, by_cat.get(p[5]), prev_prices)
             out = ROOT / "p" / cc / pid(p[3]) / "index.html"
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(body, "utf-8")
