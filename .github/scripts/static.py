@@ -73,6 +73,11 @@ CSS = ('<link rel="stylesheet" href="{rp}assets/style.css">\n'
        '<link rel="stylesheet" href="{rp}assets/static.css">')
 
 
+FILTER_HTML = '<div class="filters" id="filters">\n  <div class="frow">\n    <label class="fmin">من <input id="fmin" type="number" inputmode="numeric" min="0" placeholder="0"></label>\n    <label class="fmin">لـ <input id="fmax" type="number" inputmode="numeric" min="0" placeholder="أي سعر"></label>\n  </div>\n  <div class="chips" id="fdisc">\n    <button type="button" class="chip on" data-d="0">كل المنتجات</button>\n    <button type="button" class="chip" data-d="10">خصم 10%+</button>\n    <button type="button" class="chip" data-d="25">خصم 25%+</button>\n    <button type="button" class="chip" data-d="50">خصم 50%+</button>\n  </div>\n  <select class="sel" id="fsort" aria-label="ترتيب">\n    <option value="pick">ترتيب القسم</option>\n    <option value="cheap">الأرخص الأول</option>\n    <option value="rich">الأغلى الأول</option>\n    <option value="disc">أكبر خصم</option>\n  </select>\n  <p class="fcount" id="fcount"></p>\n</div>'
+
+FILTER_JS = '<script>\n(function(){\n  var BASE="__BASE__", PAGES=__PAGES__, PBASE="__PAGEBASE__", CUR="__CUR__";\n  var grid=document.getElementById(\'cgrid\'), box=document.getElementById(\'filters\');\n  if(!grid||!box) return;\n  var minEl=document.getElementById(\'fmin\'), maxEl=document.getElementById(\'fmax\');\n  var sortEl=document.getElementById(\'fsort\'), discEl=document.getElementById(\'fdisc\');\n  var cnt=document.getElementById(\'fcount\');\n  var st={min:\'\',max:\'\',d:0,sort:\'pick\'}, all=null, loading=false;\n  var q=new URLSearchParams(location.search);\n  st.min=q.get(\'min\')||\'\'; st.max=q.get(\'max\')||\'\'; st.d=parseInt(q.get(\'d\')||\'0\',10)||0; st.sort=q.get(\'sort\')||\'pick\';\n  function nf(n){return (n||0).toLocaleString(\'en-US\');}\n  function esc(s){return String(s==null?\'\':s).replace(/[&<>"]/g,function(c){return {\'&\':\'&amp;\',\'<\':\'&lt;\',\'>\':\'&gt;\',\'"\':\'&quot;\'}[c];});}\n  function off(r){return r[3]&&r[3]>r[2]?(1-r[2]/r[3]):0;}\n  function paint(){\n    if(!all) return;\n    var lo=st.min===\'\'?null:parseFloat(st.min), hi=st.max===\'\'?null:parseFloat(st.max);\n    var rows=all.filter(function(r){\n      if(lo!==null&&r[2]<lo) return false;\n      if(hi!==null&&r[2]>hi) return false;\n      if(st.d&&off(r)*100<st.d) return false;\n      return true;\n    });\n    if(st.sort===\'cheap\') rows.sort(function(a,b){return a[2]-b[2];});\n    else if(st.sort===\'rich\') rows.sort(function(a,b){return b[2]-a[2];});\n    else if(st.sort===\'disc\') rows.sort(function(a,b){return off(b)-off(a);});\n    rows=rows.slice(0,120);\n    var html=\'\';\n    for(var i=0;i<rows.length;i++){\n      var r=rows[i], o=Math.round(off(r)*100);\n      html+=\'<a href="\'+PBASE+r[0]+\'/"><img src="\'+esc(r[5])+\'" alt="\'+esc(r[1])+\'" loading="lazy">\'+\n            (o>=10?\'<span class="rate">خصم \'+o+\'%</span>\':\'\')+\n            esc(r[1].slice(0,70))+\'<b>\'+nf(r[2])+\' \'+CUR+\'</b></a>\';\n    }\n    grid.innerHTML=html||\'<p class="empty">مفيش منتج بالفلتر ده. وسّع السعر أو شيل الخصم.</p>\';\n    cnt.textContent=rows.length?\'بتحت فلتر: \'+nf(rows.length)+\' منتج\':\'\';\n    var p=new URLSearchParams();\n    if(st.min!==\'\')p.set(\'min\',st.min); if(st.max!==\'\')p.set(\'max\',st.max);\n    if(st.d)p.set(\'d\',st.d); if(st.sort!==\'pick\')p.set(\'sort\',st.sort);\n    var qs=p.toString();\n    history.replaceState(null,\'\',location.pathname+(qs?\'?\'+qs:\'\'));\n  }\n  function ensure(){\n    if(all||loading) return;\n    loading=true;\n    var jobs=[];\n    for(var i=1;i<=PAGES;i++) jobs.push(fetch(BASE+i+\'.json\').then(function(r){return r.json();}));\n    Promise.all(jobs).then(function(parts){\n      all=[].concat.apply([],parts); loading=false; paint();\n    }).catch(function(){loading=false;});\n  }\n  minEl.value=st.min; maxEl.value=st.max; sortEl.value=st.sort;\n  [].forEach.call(discEl.children,function(b){b.classList.toggle(\'on\',parseInt(b.dataset.d,10)===st.d);});\n  function touch(){ensure();paint();}\n  minEl.addEventListener(\'input\',function(){st.min=minEl.value;touch();});\n  maxEl.addEventListener(\'input\',function(){st.max=maxEl.value;touch();});\n  sortEl.addEventListener(\'change\',function(){st.sort=sortEl.value;touch();});\n  [].forEach.call(discEl.children,function(b){b.addEventListener(\'click\',function(){\n    st.d=parseInt(b.dataset.d,10)||0;\n    [].forEach.call(discEl.children,function(x){x.classList.toggle(\'on\',x===b);});\n    touch();});});\n  if(st.min||st.max||st.d||st.sort!==\'pick\'){ensure();}\n})();\n</script>'
+
+
 def esc(s):
     return html.escape(str(s), quote=True)
 
@@ -237,10 +242,17 @@ def category_page(cc, cat, items, n_all):
 <p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> ← {esc(cat)}</p>
 <h1>أرخص {esc(cat)} في {esc(c['name'])}</h1>
 <p class="lead">في {n_all} منتج في قسم {esc(cat)} عند {esc(c['merchant'])}، والأسعار بتبدأ من {money(cheap[0][1])} {c['cur']} وتوصل لـ {money(maxp)} {c['cur']}. اللي تحت ده أرخص {len(cheap)} منهم، مرتّبين من الأرخص للأغلى، وكل واحد بيفتح على صفحته عند المتجر.</p>
-<p class="lead">السعر اللي بتدفعه هو سعر المتجر نفسه — رِبح مش بيضيف جنيه. وكل منتج مكتوب عليه المتجر اللي هتشتري منه، والعمولة اللي المتجر بيدفعها لرِبح من عنده.</p>
-<div class="grid">{cards}</div>
+<p class="lead">السعر اللي بتدفعه هو سعر المتجر نفسه — رِبح مش بيضيف جنيه. وكل منتج مكتوب عليه المتجر اللي هتشتري منه، والعمولة اللي المتجر بيدفعها لرِبح من عنده.</p>"""
+    out += FILTER_HTML
+    out += f'<div class="grid" id="cgrid">{cards}</div>'
+    out += FILTER_JS
+    out += f"""<p class="note">لو الفلتر مش شغال عندك، اللي فوق دي أرخص {len(cheap)} منتج في القسم من غير فلترة.</p>
 <p class="note">الأسعار مجموعة يوم {UPDATED} وممكن تتغير. القسم بيتحدّث لما الكتالوج يتحدّث، والترتيب هنا من الأرخص للأغلى.</p>
 </div>"""
+    out = (out.replace("__BASE__", f"{rp}data/{cc}/cat/{slug}/")
+              .replace("__PAGES__", str(max(1, -(-len(items) // 192))))
+              .replace("__PAGEBASE__", f"{rp}p/{cc}/")
+              .replace("__CUR__", c["cur"]))
     out += FOOT.replace("{rp}", rp)
     return out, url
 
