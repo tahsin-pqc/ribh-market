@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Build the رِبح market pages from data/*.json."""
 import json, os, pathlib
-from static import SLUG as CATSLUG
+from static import SLUG as CATSLUG, short_title
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]  # repo root; this file lives in .github/scripts/
 DATA = ROOT / "data"
@@ -206,7 +206,7 @@ def first_page(d, cc, pre=""):
             f'<div class="thumb"><img loading="lazy" decoding="async" src="{_esc(p[4] + ("?width=400" if "?" not in p[4] else ""))}" alt="{_esc(p[0])}"></div>'
             f'<div class="card-body"><div class="tags"><span class="tag">{_esc(p[5])}</span>'
             + (f'<span class="tag gold">خصم {off}%</span>' if off >= 5 else "")
-            + f'</div><h3 class="title">{_esc(p[0])}</h3><p class="merchant">{_esc(name)}</p>'
+            + f'</div><h3 class="title">{_esc(short_title(p[0]))}</h3><p class="merchant">{_esc(name)}</p>'
             f'<div class="price-row"><span class="price">{_nf(p[1])} <i>{_esc(cur)}</i></span>'
             + (f'<span class="old">{_nf(p[2])}</span>' if p[2] and p[2] > p[1] else "")
             + f'</div></div></a>')
