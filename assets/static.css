@@ -21,3 +21,13 @@ background:#0F6B50;color:#fff;border-radius:999px;font-size:15px;margin:8px 0 6p
 .rel-h{font-size:19px;font-weight:700;margin:26px 0 4px;color:#16211C}
 .rel-p{font-size:12.5px;color:#6C736B;margin:0 0 4px;line-height:1.8}
 .aff{font-size:11.5px;color:#8A918A;margin:8px 0 0;line-height:1.6}
+.cform{display:grid;gap:12px;margin:18px 0 0;max-width:520px}
+.cform label{display:grid;gap:6px;font-size:13px;color:#3C453F}
+.cform input,.cform textarea{width:100%;padding:11px 12px;border:1px solid rgba(22,33,28,.18);border-radius:12px;background:#fff;font:inherit;font-size:14px;color:#16211C}
+.cform textarea{resize:vertical;min-height:120px}
+.cform input:focus,.cform textarea:focus{outline:2px solid #0F6B50;outline-offset:1px}
+.cbtn{min-height:48px;border:0;border-radius:999px;background:#0F6B50;color:#fff;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.cbtn[disabled]{opacity:.6;cursor:default}
+.cmsg{font-size:13.5px;line-height:1.8;margin:2px 0 0;color:#6C736B}
+.cmsg.ok{color:#0F6B50;font-weight:600}
+.cmsg.bad{color:#A33B2A;font-weight:600}
