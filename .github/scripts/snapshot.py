@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Daily price snapshot. Writes one file per day under data/history/.
+
+Records what the site itself showed that day: product id -> [price, old price].
+Nothing is displayed from these files yet; they are the start of a real price
+history, which is the only way to say honestly later whether a discount is real.
+"""
+import datetime, json, os, pathlib
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+DATA = ROOT / "data"
+
+
+def pid(href):
+    parts = [x for x in href.split("?")[0].split("/") if x]
+    if len(parts) > 1 and parts[-1] == "p":
+        return parts[-2]
+    return parts[-1].replace(".html", "")
+
+
+def main():
+    day = os.environ.get("SNAPSHOT_DATE") or datetime.datetime.utcnow().strftime("%Y-%m-%d")
+    out = {"date": day}
+    counts = {}
+    for cc in ("eg", "ae"):
+        f = DATA / f"{cc}.json"
+        if not f.exists():
+            continue
+        prods = json.loads(f.read_text("utf-8"))["products"]
+        out[cc] = {pid(p[3]): [p[1], p[2]] for p in prods}
+        counts[cc] = len(out[cc])
+    dest = DATA / "history" / f"{day}.json"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), "utf-8")
+    print(day, counts, "->", dest.relative_to(ROOT))
+
+
+if __name__ == "__main__":
+    main()
