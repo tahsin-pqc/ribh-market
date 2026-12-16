@@ -48,6 +48,13 @@
 (function(){
   var f=document.getElementById('cform'), m=document.getElementById('cmsg'), b=document.getElementById('cbtn');
   if(!f) return;
+  var about=new URLSearchParams(location.search).get('about');
+  if(about){
+    var ta=f.querySelector('textarea[name="message"]');
+    if(ta && !ta.value) ta.value='سعر غير صحيح على صفحة: '+about+'
+اللينك: '+location.origin+'
+السعر اللي شايفه على المتجر: ';
+  }
   f.addEventListener('submit', function(e){
     e.preventDefault();
     b.disabled=true; m.className='cmsg'; m.textContent='بنبعت…';
