@@ -33,9 +33,7 @@
   function card(r) {
     var s = shop(r), a = document.createElement('a');
     a.className = 'card in';
-    a.href = link(s, r);
-    a.target = '_blank';
-    a.rel = 'nofollow sponsored noopener';
+    a.href = window.PAGE_BASE + r[0] + '/';
     var off = r[3] && r[3] > r[2] ? Math.round((1 - r[2] / r[3]) * 100) : 0;
     a.innerHTML =
       '<div class="thumb"><img loading="lazy" decoding="async" src="' + esc(r[5]) + '" alt="' + esc(r[1]) + '"></div>' +
