@@ -6,6 +6,7 @@ on:
       - 'data/eg.json'
       - 'data/ae.json'
       - 'data/sa.json'
+      - 'data/ratings.json'
       - '.github/scripts/**'
       - 'assets/static.css'
   workflow_dispatch:
