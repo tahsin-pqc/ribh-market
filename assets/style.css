@@ -145,11 +145,11 @@ input{font-family:inherit;font-size:inherit}
 .thumb img{width:100%;height:100%;object-fit:contain;padding:10px;transition:transform .4s ease}
 .card:hover .thumb img{transform:scale(1.03)}
 .card-body{padding:11px 13px 13px;display:flex;flex-direction:column;gap:7px;flex:1}
-.tags{display:flex;gap:6px;align-items:center;flex-wrap:nowrap;min-height:19px;overflow:hidden}
+.tags{display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-height:38px;align-content:flex-start}
 .tag{
   font-size:10.5px;letter-spacing:.02em;padding:2px 7px;border-radius:6px;
   background:rgba(15,107,80,.08);color:var(--green);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0;
+  white-space:nowrap;
 }
 .tag.gold{flex:0 0 auto}
 .tag.gold{background:var(--gold-soft);color:#7A5A14}
@@ -269,3 +269,15 @@ input{font-family:inherit;font-size:inherit}
 .res-t{flex:1 1 auto;color:#1D2621;line-height:1.6}
 .res-p{flex:0 0 auto;font-weight:600;color:var(--green-deep)}
 .res-c{flex:0 0 auto;font-size:11px;color:var(--muted)}
+
+/* ---------- cheapest in the category ---------- */
+.cheap{margin-top:26px}
+.cheaplist{list-style:none;padding:0;margin:10px 0 0}
+.cheaplist li{display:flex;gap:10px;align-items:baseline;padding:9px 2px;border-top:1px solid var(--line);font-size:13.5px}
+.cheaplist li a{flex:1;min-width:0;color:#1D2621;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cheaplist li a:hover{color:var(--green-deep)}
+.cheaplist li b{color:var(--green-deep);white-space:nowrap;font-weight:600;font-size:14px}
+.cheaplist .off{font-size:10.5px;color:#7A5A14;background:var(--gold-soft);padding:2px 6px;border-radius:6px;white-space:nowrap}
+.cheaplist li.on{background:rgba(15,107,80,.06)}
+.cheaplist li.on a{font-weight:600}
+.cheap-pos{font-size:12.5px;color:var(--muted);margin:10px 0 0}
