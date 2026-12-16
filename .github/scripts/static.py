@@ -248,6 +248,8 @@ def product_page(cc, p, cat_items=None, prev=None):
              f'<p class="rel-p">أرخص {len(cheap_rows)} في قسم «{esc(cat)}» في كتالوج رِبح، بالسعر اللي قريناه من المتجر يوم {UPDATED_AR}.</p>'
              f'<ol class="cheaplist">{"".join(cheap_rows)}</ol>{pos}'
              f'<p class="note">الترتيب على أسعار كتالوجنا بس، مش على السوق كله.</p></section>')
+    share_text = f"{name}\n{money(price)} {c['cur']}\n{url}"
+    share_href = "https://wa.me/?text=" + quote(share_text, safe="")
     hit_js = ('<script>(function(){var H="%sapi/hit?id=%s&cc=%s";'
               'function s(t){try{navigator.sendBeacon?navigator.sendBeacon(H+"&t="+t):fetch(H+"&t="+t,{keepalive:true})}catch(e){}}'
               's("v");document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a.buy"):null;if(a)s("c");},true);})();</script>'
@@ -261,6 +263,7 @@ def product_page(cc, p, cat_items=None, prev=None):
 <p class="state">آخر تحقق من السعر: {UPDATED_AR}{prev_note} · <a href="{rp}contact/?about={quote(name)}">الإبلاغ عن سعر غير صحيح</a></p>
 <a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={pid(href)}&amp;cc={cc}">اشترِ من {esc(c['merchant'])} ↗</a>
 {hit_js}
+<a class="share" href="{share_href}" target="_blank" rel="nofollow noopener">شارك على واتساب</a>
 <p class="aff">لينك أفلييت</p>
 {rel}
 {cheap}
