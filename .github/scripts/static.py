@@ -4,6 +4,7 @@
 import json, os, pathlib, html, re, datetime
 from urllib.parse import quote
 from toppage import HTML as TOP_HTML
+from notfound import HTML as NF_HTML
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]  # repo root; this file lives in .github/scripts/
 DATA = ROOT / "data"
@@ -569,6 +570,7 @@ def main():
         sm.append(f"<url><loc>{u}</loc><lastmod>{UPDATED}</lastmod></url>")
     sm.append("</urlset>")
     (ROOT / "sitemap.xml").write_text("\n".join(sm), "utf-8")
+    (ROOT / "404.html").write_text(NF_HTML, "utf-8")
     (ROOT / "top").mkdir(parents=True, exist_ok=True)
     (ROOT / "top" / "index.html").write_text(TOP_HTML, "utf-8")
     (ROOT / "robots.txt").write_text(
