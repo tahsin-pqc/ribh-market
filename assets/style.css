@@ -49,7 +49,7 @@ input{font-family:inherit;font-size:inherit}
   display:flex;align-items:center;gap:16px;
 }
 .brand{display:flex;align-items:baseline;gap:10px;margin-inline-end:auto}
-.brand b{font-family:var(--display);font-size:30px;line-height:1;color:var(--green);letter-spacing:0}
+.brand b{font-family:'IBM Plex Sans Arabic',system-ui,-apple-system,sans-serif;font-weight:700;font-size:29px;line-height:1.35;color:var(--green);letter-spacing:0;padding-block:2px}
 .brand span{font-size:11.5px;color:var(--muted);letter-spacing:.14em}
 .countries{display:flex;gap:4px;align-items:center}
 .countries a{
@@ -252,7 +252,10 @@ input{font-family:inherit;font-size:inherit}
 @media(max-width:719px){
   .title{-webkit-line-clamp:2}
   .brand span{display:none}
-  .brand b{font-size:27px}
+  .brand b{font-size:26px;line-height:1.25;padding-inline-end:2px}
+  .top-in{padding:10px 14px;gap:8px}
+  .countries a{font-size:12px;padding:7px 9px;min-height:40px}
+  .search-btn{width:40px;height:40px}
 }
 
 /* static category index: plain links a crawler can follow */

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Build the رِبح market pages from data/*.json."""
-import json, os, pathlib
+import json, os, pathlib, re
 from static import SLUG as CATSLUG, short_title
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]  # repo root; this file lives in .github/scripts/
@@ -235,16 +235,26 @@ def main():
         cats = sorted({p[5] for p in d["products"]})
         nav = []
         for o in COUNTRIES:
+            if o["key"] != c["key"] and not metas[o["key"]].get("products"):
+                continue
             href = ("../" if c["dir"] else "") + (o["dir"] + "/" if o["dir"] else "index.html")
             if o["key"] == c["key"]:
                 nav.append(f'<a href="{href}" aria-current="page">{o["name"]}</a>')
             else:
                 nav.append(f'<a href="{href}">{o["name"]}</a>')
+        empty = not d["products"]
         h1, lede = HERO[c["key"]]
+        if empty:
+            h1 = f'سوق {c["name"]} لسه مفتوحش'
+            lede = (f'مفيش منتجات في سوق {c["name"]} لحد دلوقتي. بنضيفه لما يبقى عندنا كتالوج من '
+                    f'المتجر بسعر نتحقق منه، ومش بنحط منتج من غير سعر مقروء من المتجر نفسه.')
         pre = "../" if c["dir"] else ""
         html = TPL.format(
-            title=f'رِبح — سوق {c["name"]} · منتجات حقيقية بأسعار المتاجر',
-            desc=f'{len(d["products"])} منتج حقيقي من متاجر {c["name"]}، بسعر المتجر وبلينك مباشر. رِبح مش بيبيع ومش بيشحن.',
+            title=(f'رِبح — سوق {c["name"]} · منتجات حقيقية بأسعار المتاجر' if d["products"]
+                   else f'رِبح — سوق {c["name"]} (لسه مفتوحش)'),
+            desc=(f'{len(d["products"])} منتج حقيقي من متاجر {c["name"]}، بسعر المتجر وبلينك مباشر. رِبح مش بيبيع ومش بيشحن.'
+                  if d["products"] else
+                  f'سوق {c["name"]} في رِبح لسه مفتوحش. بنضيف المنتجات لما يبقى عندنا سعر متحقَّق منه من المتجر.'),
             p=("../" if c["dir"] else ""),
             nav="".join(nav),
             h1=h1, lede=lede,
@@ -262,6 +272,17 @@ def main():
                 f'<li><a href="{pre}c/{c["key"]}/{CATSLUG.get(x, "all")}/">{x}</a></li>'
                 for x in sorted(cats)),
         )
+        if empty:
+            html = re.sub(r'<div class="stats">.*?</div>\s*</section>', '</section>', html, flags=re.S)
+            body = (f'<section class="sec">'
+                    f'<div class="sec-head"><h2>مفيش منتجات هنا لسه</h2>'
+                    f'<p>الصفحة دي موجودة، بس الكتالوج لسه فاضي.</p></div>'
+                    f'<p class="lead">سوق {c["name"]} بيتفتح لما يبقى عندنا كتالوج من {c["name"]} بسعر مقروء من '
+                    f'المتجر نفسه. مش بنحط منتجات من غير سعر نتحقق منه، ومش بنحط منتجات من متجر تاني ونسميها '
+                    f'سوق {c["name"]}.</p>'
+                    f'<p class="lead">في الوقت ده سوق مصر شغّال: <a class="dealslink" href="{pre}index.html">'
+                    f'اتفرج على سوق مصر ←</a></p></section>\n\n  ')
+            html = re.sub(r'<section class="cats">.*?(?=<section class="trust">)', body, html, flags=re.S)
         outdir = ROOT / c["dir"] if c["dir"] else ROOT
         outdir.mkdir(parents=True, exist_ok=True)
         (outdir / "index.html").write_text(html, "utf-8")

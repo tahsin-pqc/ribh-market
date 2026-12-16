@@ -42,3 +42,12 @@ background:#0F6B50;color:#fff;border-radius:999px;font-size:15px;margin:8px 0 6p
 .fcount{font-size:12.5px;color:#6C735B;margin:0}
 .state{font-size:12.5px;color:#6C736B;margin:6px 0 0;line-height:1.8}
 .state a{color:#0F6B50}
+
+.waslbl{font-size:12.5px;color:#6C736B;font-weight:400;margin-inline-start:10px}
+@media(max-width:640px){
+  .single{padding:0 16px}
+  .single img.hero{max-height:34vh;object-fit:contain;margin:12px auto 10px}
+  .single h1{font-size:20px;line-height:1.5;margin:8px 0 8px}
+  .priceline{font-size:24px;margin:2px 0 4px}
+  .buy{width:100%;margin:10px 0 4px}
+}
