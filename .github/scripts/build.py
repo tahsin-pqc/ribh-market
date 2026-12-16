@@ -19,7 +19,7 @@ COUNTRIES = [
 
 HERO = {
     "eg": ("حاجات حقيقية، من متاجر حقيقية، بسعرها اللي انت شايفه.",
-           "رِبح سوق بيجمع منتجات من نون مصر وجوميا في مكان واحد. كل منتج بيوديك على المتجر الأصلي، والسعر هو السعر اللي قريناه من المتجر يوم 15 ديسمبر 2026. احنا مش بنشحن ولا بنخزّن حاجة."),
+           "رِبح سوق بيجمع منتجات من نون مصر في مكان واحد. كل منتج بيوديك على المتجر الأصلي، والسعر هو السعر اللي قريناه من المتجر يوم 15 ديسمبر 2026. احنا مش بنشحن ولا بنخزّن حاجة."),
     "sa": ("سوق السعودية، من غير ما تلف على عشرة مواقع.",
            "منتجات من نون السعودية بسعرها الحقيقي وبالريال. تختار، وتشتري من المتجر الأصلي على طول. مفيش شحن ولا مخزون علينا."),
     "ae": ("سوق الإمارات، مرتّب في مكان واحد.",
@@ -79,11 +79,6 @@ TPL = """<!doctype html>
 
   <section class="cats"><div class="chips" id="chips"></div></section>
 
-  <section class="sec">
-    <div class="sec-head"><h2>مختارات من الكتالوج</h2><p>فيها خصم على المتجر</p></div>
-    <div class="picks" id="picks"></div>
-  </section>
-
   <section class="sec" id="all-sec">
     <div class="sec-head"><h2>كل المنتجات</h2><p id="count">—</p></div>
     <div class="bar">
@@ -113,7 +108,6 @@ TPL = """<!doctype html>
     <p>رِبح مش بيبيع حاجة بنفسه. لما حد يشتري من لينك هنا، المتجر بيدفع عمولة أفلييت. العمولة دي هي كل دخل السوق، ومفيش أي زيادة على السعر.</p>
     <ul>
       <li><b>نون:</b> حساب الأفلييت شغّال، وكل لينك نون هنا شايل كود الحساب. نون هي اللي بتحدد العمولة حسب قسم المنتج. وحسب شروط نون، الشراء بيتحسب لو حصل خلال 24 ساعة من الضغط على اللينك، والعمولة بتتحسب بعد التسليم وخلاص فترة الاسترجاع — مش لحظة الشراء. السعر اللي بتدفعه هو سعر المتجر زي ما هو.</li>
-      <li><b>جوميا (JForce):</b> الحساب مفتوح وفي فترة التجربة، ولينكات جوميا هنا لسه من غير تتبّع.</li>
       <li><b>متاجر تانية:</b> بتتضاف لما يبقى ليها برنامج أفلييت مقبول ومتاح.</li>
     </ul>
   </section>
@@ -157,25 +151,58 @@ def _esc(s):
             .replace('"', "&quot;"))
 
 
-def first_page(d, cc):
+def featured(d, cc, n=24):
+    """A spread across categories, weighted to the cheap everyday things.
+
+    One pass takes the cheapest item from each category in turn, so no category
+    can flood the front page; phones are capped at one.
+    """
+    # everyday band: what people buy without thinking, not the 14-pound filler
+    band = {"eg": (60.0, 800.0), "ae": (20.0, 300.0), "sa": (20.0, 300.0)}.get(cc, (60.0, 800.0))
+    buckets = {}
+    for p in d.get("products", []):
+        if not p[4] or not p[1]:
+            continue
+        buckets.setdefault(p[5], []).append(p)
+    for cat, items in buckets.items():
+        def off(x):
+            return (1 - x[1] / x[2]) if x[2] and x[2] > x[1] else 0
+        inside = [x for x in items if band[0] <= x[1] <= band[1]]
+        pool = inside or [x for x in items if x[1] <= band[1]] or items
+        pool.sort(key=lambda x: (-off(x), x[1]))
+        buckets[cat] = pool[:12]
+    order = sorted(buckets, key=lambda c: (-len(buckets[c]), c))
+    limit = {c: (1 if c == "موبايلات" else 2) for c in order}
+    out = []
+    while len(out) < n:
+        added = False
+        for cat in order:
+            if len(out) >= n:
+                break
+            used = sum(1 for x in out if x[5] == cat)
+            if used >= limit[cat] or used >= len(buckets[cat]):
+                continue
+            out.append(buckets[cat][used])
+            added = True
+        if not added:
+            break
+    return out
+
+
+def first_page(d, cc, pre=""):
     """Server-rendered first screen: 24 cards, so the grid paints with no catalogue fetch."""
     meta = d.get("meta", {})
     merchants = meta.get("merchants", {})
     cur = meta.get("currency", "")
     out = []
-    for p in d["products"][:24]:
-        mk = p[6] if len(p) > 6 else "noon"
+    for p in featured(d, cc):
+        mk = p[7] if len(p) > 7 else "noon"
         m = merchants.get(mk, {})
-        base = m.get("base") or m.get("merchantBase") or meta.get("merchantBase", "")
         name = m.get("name") or m.get("merchant") or meta.get("merchant", "")
-        href = p[3]
-        if mk == "noon" and href.startswith("/"):
-            href = base + href + ("&" if "?" in href else "?") + TRACK
-        else:
-            href = base + href
+        href = f"{pre}p/{cc}/{_pid(p[3])}/"
         off = round((1 - p[1] / p[2]) * 100) if p[2] and p[2] > p[1] else 0
         out.append(
-            f'<a class="card in" href="{_esc(href)}" target="_blank" rel="nofollow sponsored noopener">'
+            f'<a class="card in" href="{_esc(href)}">'
             f'<div class="thumb"><img loading="lazy" decoding="async" src="{_esc(p[4] + ("?width=400" if "?" not in p[4] else ""))}" alt="{_esc(p[0])}"></div>'
             f'<div class="card-body"><div class="tags"><span class="tag">{_esc(p[5])}</span>'
             + (f'<span class="tag gold">خصم {off}%</span>' if off >= 5 else "")
@@ -230,7 +257,7 @@ def main():
             file=c["file"], v=v, track=TRACK, cc=c["key"],
             canon=("https://rebh.pages.dev/" + (c["dir"] + "/" if c["dir"] else "")),
             ogimg=(d["products"][0][4] if d["products"] else "https://rebh.pages.dev/assets/og.png"),
-            firstcards=first_page(d, c["key"]),
+            firstcards=first_page(d, c["key"], ("../" if c["dir"] else "")),
             catlinks="".join(
                 f'<li><a href="{pre}c/{c["key"]}/{CATSLUG.get(x, "all")}/">{x}</a></li>'
                 for x in sorted(cats)),
