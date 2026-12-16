@@ -83,6 +83,33 @@ FILTER_JS = '<script>\n(function(){\n  var BASE="__BASE__", PAGES=__PAGES__, PBA
 def esc(s):
     return html.escape(str(s), quote=True)
 
+def short_title(s, max_words=7):
+    """A card title a shop would write: first natural clause, at most six words.
+
+    The merchant's full title stays on the product page; cards get the part that
+    stands on its own. No mid-word cut and no ellipsis: a clause, not a stub.
+    """
+    s = " ".join(str(s or "").split())
+    if not s:
+        return ""
+    cut = s
+    for sep in ("،", " - ", " – ", " — ", "|", "(", "/"):
+        i = cut.find(sep)
+        if i > 0:
+            cut = cut[:i]
+    words = cut.split()
+    if len(words) < 2:
+        cut, words = s, s.split()
+    if len(words) > max_words:
+        words = words[:max_words]
+    while words and words[-1] in ("و", "من", "مع", "في", "على", "بـ", "لل", "او", "أو",
+                                  "مانع", "مضاد", "مقاوم", "متعدد", "متعددة", "ضد",
+                                  "بدون", "لـ", "ذات", "ذو"):
+        words.pop()
+    out = " ".join(words).strip(" ،,.ـ-–—")
+    return out or s[:40]
+
+
 
 MBASE = {"noon": "https://www.noon.com", "jumia": "https://www.jumia.com.eg"}
 
@@ -198,7 +225,7 @@ def product_page(cc, p, cat_items=None, prev=None):
             cards = "".join(
                 f'<a href="{rp}p/{cc}/{pid(x[3])}/">'
                 f'<img src="{esc(x[4] + ("&width=400" if "?" in x[4] else "?width=400"))}" '
-                f'alt="{esc(x[0])}" loading="lazy">{esc(x[0][:64])}<b>{money(x[1])} {c["cur"]}</b></a>'
+                f'alt="{esc(x[0])}" loading="lazy">{esc(short_title(x[0]))}<b>{money(x[1])} {c["cur"]}</b></a>'
                 for x in near)
             rel = (f'<h2 class="rel-h">حاجات تانية من {esc(cat)}</h2>'
                    f'<p class="rel-p">أقرب {len(near)} منتج لسعره في نفس القسم، وكل واحد بيفتح على صفحته هنا.</p>'
@@ -247,7 +274,7 @@ def category_page(cc, cat, items, n_all):
     maxp = max(x[1] for x in items) if items else 0
     cards = "".join(
         f'<a href="{rp}p/{cc}/{pid(x[3])}/"><img src="{esc(x[4])}" alt="{esc(x[0])}" loading="lazy">'
-        f'{esc(x[0][:70])}<b>{money(x[1])} {c["cur"]}</b></a>' for x in cheap)
+        f'{esc(short_title(x[0]))}<b>{money(x[1])} {c["cur"]}</b></a>' for x in cheap)
     out = head(title, desc, url, cheap[0][4] if cheap else "", hreflang, cc=cc, rp=rp)
     out += f"""<div class="single">
 <p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> ← {esc(cat)}</p>
@@ -287,7 +314,7 @@ def deals_page(cc, prods, n_top=48):
             f"زي ما المتجر نفسه معلنهم.")
     cards = "".join(
         f'<a href="{rp}p/{cc}/{pid(p[3])}/"><img src="{esc(p[4] + ("&width=400" if "?" in p[4] else "?width=400"))}" '
-        f'alt="{esc(p[0])}" loading="lazy">{esc(p[0][:70])}'
+        f'alt="{esc(p[0])}" loading="lazy">{esc(short_title(p[0]))}'
         f'<b>{money(p[1])} {c["cur"]} <s style="font-size:11px;color:#6C736B">{money(p[2])}</s></b></a>'
         for p in top)
     out = head(title, desc, url, top[0][4] if top else "", hreflang, cc=cc, rp=rp)
@@ -417,7 +444,7 @@ def best_page(cc, prods, ratings, n_top=100):
         parts.append(
             f'<a href="{rp}p/{cc}/{pid(p[3])}/">'
             f'<img src="{esc(img)}" alt="{esc(p[0])}" loading="lazy">'
-            f'{rate}{esc(p[0][:70])}<b>{money(p[1])} {c["cur"]}{old_price}</b></a>')
+            f'{rate}{esc(short_title(p[0]))}<b>{money(p[1])} {c["cur"]}{old_price}</b></a>')
     cards = "".join(parts)
     title = f"أفضل العروض في {c['name']} — أكبر فرق سعر | رِبح"
     has_ratings = any(t[0] for t in rows)
