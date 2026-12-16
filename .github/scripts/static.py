@@ -305,11 +305,45 @@ TRUST = [
 <p class="lead">الأسعار والأسماء والصور ملك المتاجر الأصلية وأصحاب العلامات، ومعروضة هنا للتعريف بالمنتج.</p>
 <p class="lead">ممنوع استخدام الموقع آليًا لجمع البيانات بشكل مفرط أو لتعطيل الخدمة.</p>"""),
     ("contact", "تواصل",
-     "لو لقيت سعر مش مطابق أو منتج مش موجود، اكتب لنا وهنراجعه.",
+     "لو لقيت سعر مش مطابق أو منتج مش موجود، اكتب لنا من الفورم وهنراجعه.",
      """<h1>تواصل</h1>
-<p class="lead">لو لقيت سعر مش مطابق لصفحة المتجر، أو منتج مش موجود عند المتجر، أو عندك سؤال عن الموقع — اكتب لنا.</p>
-<p class="lead">البريد: <a href="mailto:farloko19@gmail.com">farloko19@gmail.com</a></p>
-<p class="lead">بنقرا الرسائل ونرد على اللي محتاج رد.</p>"""),
+<p class="lead">لو لقيت سعر مش مطابق لصفحة المتجر، أو منتج مش موجود عند المتجر، أو عندك سؤال عن الموقع — اكتب لنا هنا.</p>
+<form class="cform" id="cform" action="https://api.web3forms.com/submit" method="POST">
+  <input type="hidden" name="access_key" value="c558eb2c-6e18-448d-bf59-f5afa199fbbb">
+  <input type="hidden" name="subject" value="رسالة من صفحة تواصل رِبح">
+  <input type="hidden" name="from_name" value="موقع رِبح">
+  <input type="checkbox" name="botcheck" style="display:none" tabindex="-1" autocomplete="off">
+  <label>الاسم<input type="text" name="name" required autocomplete="name"></label>
+  <label>البريد الإلكتروني<input type="email" name="email" required autocomplete="email" inputmode="email"></label>
+  <label>الرسالة<textarea name="message" rows="5" required></textarea></label>
+  <button type="submit" class="cbtn" id="cbtn">ابعت</button>
+  <p class="cmsg" id="cmsg" role="status" aria-live="polite"></p>
+</form>
+<script>
+(function(){
+  var f=document.getElementById('cform'), m=document.getElementById('cmsg'), b=document.getElementById('cbtn');
+  if(!f) return;
+  f.addEventListener('submit', function(e){
+    e.preventDefault();
+    b.disabled=true; m.className='cmsg'; m.textContent='بنبعت…';
+    var data=new FormData(f);
+    fetch(f.action,{method:'POST',body:data,headers:{'Accept':'application/json'}})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        if(j && j.success){
+          f.reset(); m.className='cmsg ok'; m.textContent='وصلت رسالتك. هنرد عليك على البريد اللي كتبته.';
+        } else {
+          m.className='cmsg bad'; m.textContent='الرسالة ما اتبعتتش. جرّب تاني بعد شوية.';
+        }
+        b.disabled=false;
+      })
+      .catch(function(){
+        m.className='cmsg bad'; m.textContent='الرسالة ما اتبعتتش. جرّب تاني بعد شوية.';
+        b.disabled=false;
+      });
+  });
+})();
+</script>"""),
 ]
 
 
