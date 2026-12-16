@@ -177,7 +177,13 @@ def product_page(cc, p, cat_items=None):
                og_type="product", cc=cc, rp=rp)
     rel = ""
     if cat_items and len(cat_items) > 3:
-        near = sorted((x for x in cat_items if x[3] != href), key=lambda x: abs(x[1] - price))[:6]
+        band = [x for x in cat_items
+                if x[3] != href and 0.55 * price <= x[1] <= 1.9 * price]
+        near = sorted(band, key=lambda x: (0 if (x[2] and x[2] > x[1]) else 1, abs(x[1] - price)))[:6]
+        if len(near) < 6:
+            extra = sorted((x for x in cat_items if x[3] != href and x not in near),
+                           key=lambda x: abs(x[1] - price))
+            near += extra[:6 - len(near)]
         if near:
             cards = "".join(
                 f'<a href="{rp}p/{cc}/{pid(x[3])}/">'
@@ -356,6 +362,46 @@ def trust_page(slug, title, desc, body):
     return out, url
 
 
+def best_page(cc, prods, ratings, n_top=100):
+    c = COUNTRY[cc]
+    rp = "../"
+    url = f"{BASE}/best/"
+    rows = []
+    for p in prods:
+        r = ratings.get(pid(p[3]))
+        if not r:
+            continue
+        off = (1 - p[1] / p[2]) if p[2] and p[2] > p[1] else 0.0
+        rows.append((r["r"], r["n"], off, p, r.get("at", UPDATED)))
+    rows.sort(key=lambda t: (-t[0], -t[1], -t[2]))
+    rows = rows[:n_top]
+    if not rows:
+        return None, None
+    cards = "".join(
+        f'<a href="{rp}p/{cc}/{pid(p[3])}/">'
+        f'<img src="{esc(p[4] + ("&width=400" if "?" in p[4] else "?width=400"))}" alt="{esc(p[0])}" loading="lazy">'
+        f'<span class="rate">★ {r["r"]:.1f} · {r["n"]:,} تقييم</span>'
+        f'{esc(p[0][:70])}<b>{money(p[1])} {c["cur"]}'
+        + (f' <s>{money(p[2])}</s>' if p[2] and p[2] > p[1] else '') + '</b></a>'
+        for r_, n_, off_, p, at in [(t[0], t[1], t[2], t[3], t[4]) for t in rows]
+        for r in [{"r": r_, "n": n_}])
+    title = f"أفضل العروض في {c['name']} — الأعلى تقييماً | رِبح"
+    desc = (f"{len(rows)} منتج مختار من كتالوج {c['merchant']}، مرتّبين بتقييم المتجر نفسه وعدد مراجعاته، "
+            f"ومعاهم الخصم اللي على صفحته.")
+    out = head(title, desc, url, rows[0][3][4], "", cc=cc, rp=rp)
+    out += f"""<div class="single">
+<p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> ← أفضل العروض</p>
+<h1>أفضل العروض في {esc(c['name'])}</h1>
+<p class="lead">دي مش قايمة خصومات. دي {len(rows)} منتج مرتّبين بتقييم المتجر نفسه وعدد المراجعات اللي وراه،
+وبعدهم بنسبة الخصم. التقييم والمراجعات من {esc(c['merchant'])} نفسها، والسعر من المتجر يوم {UPDATED_AR}.</p>
+<p class="lead">الترتيب: التقييم الأول، وبعده عدد المراجعات، وبعده الخصم. يعني 4.5 من 3,000 واحد بيسبق 4.9 من 12.</p>
+<div class="grid">{cards}</div>
+<p class="note">التقييمات مقروءة من صفحة كل منتج عند {esc(c['merchant'])}، وممكن تتغير. السعر المعتمد هو اللي على صفحة المتجر وقت الشراء.</p>
+</div>"""
+    out += FOOT.replace("{rp}", rp)
+    return out, url
+
+
 def main():
     urls = []
     for cc in ("eg", "ae"):
@@ -389,6 +435,22 @@ def main():
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(body, "utf-8")
             urls.append(url)
+    ratings = {}
+    if (DATA / "ratings.json").exists():
+        try:
+            ratings = json.loads((DATA / "ratings.json").read_text("utf-8"))
+        except Exception:
+            ratings = {}
+    eg_prods = []
+    if (DATA / "eg.json").exists():
+        eg_prods = json.loads((DATA / "eg.json").read_text("utf-8"))["products"]
+    bhtml, burl = best_page("eg", eg_prods, ratings)
+    if bhtml:
+        outd = ROOT / "best" / "index.html"
+        outd.parent.mkdir(parents=True, exist_ok=True)
+        outd.write_text(bhtml, "utf-8")
+        urls.append(burl)
+        print("best page:", sum(1 for p in eg_prods if pid(p[3]) in ratings), "rated products available")
     for slug, title, desc, body in TRUST:
         body_html, turl = trust_page(slug, title, desc, body)
         outd = ROOT / slug / "index.html"
