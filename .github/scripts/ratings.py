@@ -13,7 +13,7 @@ DATA = ROOT / "data"
 CACHE = DATA / "ratings.json"
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
-LIMIT = int(os.environ.get("RATINGS_LIMIT", "220"))
+LIMIT = int(os.environ.get("RATINGS_LIMIT", "160"))
 
 
 def pid(href):
@@ -43,7 +43,7 @@ def candidates(cc, limit):
 
 def fetch(url):
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "ar-EG,ar;q=0.9,en;q=0.8"})
-    with urllib.request.urlopen(req, timeout=25) as r:
+    with urllib.request.urlopen(req, timeout=10) as r:
         return r.read().decode("utf-8", "replace")
 
 
