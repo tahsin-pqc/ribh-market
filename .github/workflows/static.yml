@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: clear old output (so trimmed products are really removed)
-        run: rm -rf p c deals data/eg data/ae
+        run: rm -rf p c deals about privacy terms contact data/eg data/ae
       - name: generate static pages
         run: python3 .github/scripts/static.py
       - name: split catalogue into on-demand chunks
@@ -30,7 +30,7 @@ jobs:
         run: |
           git config user.name "ribh-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add -A p c deals sitemap.xml robots.txt data/eg data/ae
+          git add -A p c deals about privacy terms contact sitemap.xml robots.txt data/eg data/ae
           if git diff --quiet --cached; then echo "nothing to commit"; exit 0; fi
           git commit -m "static pages: $(date -u +%Y-%m-%dT%H:%MZ)"
           git push
