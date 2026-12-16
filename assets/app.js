@@ -30,6 +30,23 @@
     return s.base + href;
   }
 
+  function shortTitle(s) {
+    s = String(s || '').replace(/\s+/g, ' ').trim();
+    if (!s) return '';
+    var cut = s, i;
+    ['،', ' - ', ' – ', ' — ', '|', '(', '/'].forEach(function (sep) {
+      i = cut.indexOf(sep);
+      if (i > 0) cut = cut.slice(0, i);
+    });
+    var w = cut.split(' ');
+    if (w.length < 2) { cut = s; w = cut.split(' '); }
+    if (w.length > 7) w = w.slice(0, 7);
+    var tail = ['و', 'من', 'مع', 'في', 'على', 'بـ', 'لل', 'أو', 'او', 'مانع', 'مضاد', 'مقاوم', 'متعدد', 'متعددة', 'ضد', 'بدون', 'لـ', 'ذات', 'ذو'];
+    while (w.length && tail.indexOf(w[w.length - 1]) > -1) w.pop();
+    var out = w.join(' ').replace(/[ ،,.ـ\-–—]+$/, '');
+    return out || s.slice(0, 40);
+  }
+
   function card(r) {
     var s = shop(r), a = document.createElement('a');
     a.className = 'card in';
@@ -40,7 +57,7 @@
       '<div class="card-body">' +
         '<div class="tags"><span class="tag">' + esc(r[6]) + '</span>' +
           (off >= 5 ? '<span class="tag gold">خصم ' + off + '%</span>' : '') + '</div>' +
-        '<h3 class="title">' + esc(r[1]) + '</h3>' +
+        '<h3 class="title">' + esc(shortTitle(r[1])) + '</h3>' +
         '<p class="merchant">' + esc(s.name) + '</p>' +
         '<div class="price-row"><span class="price">' + nf(r[2]) + ' <i>' + esc(CUR) + '</i></span>' +
           (r[3] && r[3] > r[2] ? '<span class="old">' + nf(r[3]) + '</span>' : '') + '</div>' +
