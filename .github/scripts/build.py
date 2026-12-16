@@ -222,7 +222,8 @@ def main():
             nav="".join(nav),
             h1=h1, lede=lede,
             ncat=len(cats),
-            dealslink=(f'<p style="margin:0 0 12px"><a class="dealslink" href="{pre}deals/{c["key"]}/">أكبر الخصومات ←</a></p>'
+            dealslink=((f'<p style="margin:0 0 8px"><a class="dealslink" href="{pre}best/">أفضل العروض — الأعلى تقييماً ←</a></p>'
+                        f'<p style="margin:0 0 12px"><a class="dealslink" href="{pre}deals/{c["key"]}/">أكبر الخصومات ←</a></p>')
                        if d["products"] else ""),
             updated=meta.get("updated", "—"),
             source=meta.get("source", "—"),
