@@ -214,6 +214,10 @@
     });
     moreBtn.addEventListener('click', function () { load(st.page + 1, false); });
 
+    var q0 = null;
+    try { q0 = new URLSearchParams(location.search).get('q'); } catch (e) {}
+    if (q0 && searchEl) { searchEl.value = q0; search(q0); }
+
     var sb = document.querySelector('.search-btn');
     if (sb) sb.addEventListener('click', function () {
       if (searchEl) { searchEl.focus(); searchEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
