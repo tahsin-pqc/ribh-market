@@ -88,7 +88,7 @@
             esc(r[1].slice(0,70))+'<b>'+nf(r[2])+' '+CUR+'</b></a>';
     }
     grid.innerHTML=html||'<p class="empty">مفيش منتج بالفلتر ده. وسّع السعر أو شيل الخصم.</p>';
-    cnt.textContent=rows.length?'بتحت فلتر: '+nf(rows.length)+' منتج':'';
+    cnt.textContent=rows.length?'تحت الفلتر: '+nf(rows.length)+' منتج':'';
     var p=new URLSearchParams();
     if(st.min!=='')p.set('min',st.min); if(st.max!=='')p.set('max',st.max);
     if(st.d)p.set('d',st.d); if(st.sort!=='pick')p.set('sort',st.sort);
