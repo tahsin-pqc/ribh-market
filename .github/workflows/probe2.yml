@@ -1,0 +1,32 @@
+name: probe noon http1
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: http1 probe
+        run: |
+          UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+          for u in \
+            "https://www.noon.com/egypt-ar/p/N70243944V/p/" \
+            "https://www.noon.com/egypt-ar/p/Z9DEADPROBE000000000Z/p/" \
+          ; do
+            echo "URL=$u"
+            curl -sS --http1.1 -o /tmp/b.html -w "code=%{http_code} size=%{size_download} t=%{time_total}\n" \
+              --max-time 30 -A "$UA" -H 'accept: text/html,application/xhtml+xml' \
+              -H 'accept-language: ar-EG,ar;q=0.9' "$u" || echo "curl-failed rc=$?"
+            grep -o '<title>[^<]*' /tmp/b.html | head -1 || true
+            grep -c 'ld+json' /tmp/b.html || true
+          done
+          echo "--- python requests"
+          python3 -c "
+import requests
+h={'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36','accept-language':'ar-EG,ar;q=0.9'}
+for u in ['https://www.noon.com/egypt-ar/p/N70243944V/p/','https://www.noon.com/egypt-ar/p/Z9DEADPROBE000000000Z/p/']:
+    try:
+        r=requests.get(u,headers=h,timeout=30)
+        print(u[-20:], r.status_code, len(r.text), 'ld' if 'ld+json' in r.text else 'no-ld')
+    except Exception as e:
+        print(u[-20:], 'ERR', type(e).__name__, str(e)[:80])
+"
