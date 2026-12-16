@@ -376,25 +376,39 @@ def best_page(cc, prods, ratings, n_top=100):
     rows.sort(key=lambda t: (-t[0], -t[1], -t[2]))
     rows = rows[:n_top]
     if not rows:
-        return None, None
-    cards = "".join(
-        f'<a href="{rp}p/{cc}/{pid(p[3])}/">'
-        f'<img src="{esc(p[4] + ("&width=400" if "?" in p[4] else "?width=400"))}" alt="{esc(p[0])}" loading="lazy">'
-        f'<span class="rate">★ {r["r"]:.1f} · {r["n"]:,} تقييم</span>'
-        f'{esc(p[0][:70])}<b>{money(p[1])} {c["cur"]}'
-        + (f' <s>{money(p[2])}</s>' if p[2] and p[2] > p[1] else '') + '</b></a>'
-        for r_, n_, off_, p, at in [(t[0], t[1], t[2], t[3], t[4]) for t in rows]
-        for r in [{"r": r_, "n": n_}])
+        fb = sorted((p for p in prods if p[2] and p[2] > p[1]),
+                    key=lambda p: (1 - p[1] / p[2]), reverse=True)[:n_top]
+        rows = [(0.0, 0, (1 - p[1] / p[2]) if p[2] else 0.0, p, UPDATED) for p in fb]
+        if not rows:
+            return None, None
+    parts = []
+    for r_, n_, off_, p, at in rows:
+        img = p[4] + ("&width=400" if "?" in p[4] else "?width=400")
+        rate = f'<span class="rate">★ {r_:.1f} · {n_:,} تقييم</span>' if r_ else ''
+        old_price = f' <s>{money(p[2])}</s>' if p[2] and p[2] > p[1] else ''
+        parts.append(
+            f'<a href="{rp}p/{cc}/{pid(p[3])}/">'
+            f'<img src="{esc(img)}" alt="{esc(p[0])}" loading="lazy">'
+            f'{rate}{esc(p[0][:70])}<b>{money(p[1])} {c["cur"]}{old_price}</b></a>')
+    cards = "".join(parts)
     title = f"أفضل العروض في {c['name']} — الأعلى تقييماً | رِبح"
     desc = (f"{len(rows)} منتج مختار من كتالوج {c['merchant']}، مرتّبين بتقييم المتجر نفسه وعدد مراجعاته، "
             f"ومعاهم الخصم اللي على صفحته.")
+    has_ratings = any(t[0] for t in rows)
+    if has_ratings:
+        lead_html = (f'<p class="lead">دي مش قايمة خصومات. دي {len(rows)} منتج مرتّبين بتقييم المتجر نفسه وعدد '
+                     f'المراجعات اللي وراه، وبعدهم بنسبة الخصم. التقييم والمراجعات من {esc(c["merchant"])} نفسها، '
+                     f'والسعر من المتجر يوم {UPDATED_AR}.</p>'
+                     f'<p class="lead">الترتيب: التقييم الأول، وبعده عدد المراجعات، وبعده الخصم. يعني 4.5 من 3,000 واحد بيسبق 4.9 من 12.</p>')
+    else:
+        lead_html = (f'<p class="lead">دي {len(rows)} منتج من كتالوج {esc(c["merchant"])} عليهم أكبر فرق بين السعر القديم '
+                     f'والسعر الحالي اللي المتجر نفسه معلنهم. مفيش تقييمات على الصفحة لسه: بنقراها من المتجر وبتتجمع '
+                     f'يومياً، وأول ما تبقى عندنا هنرتّب بالقيمة اللي بتفرق فعلاً — التقييم قبل الخصم.</p>')
     out = head(title, desc, url, rows[0][3][4], "", cc=cc, rp=rp)
     out += f"""<div class="single">
 <p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> ← أفضل العروض</p>
 <h1>أفضل العروض في {esc(c['name'])}</h1>
-<p class="lead">دي مش قايمة خصومات. دي {len(rows)} منتج مرتّبين بتقييم المتجر نفسه وعدد المراجعات اللي وراه،
-وبعدهم بنسبة الخصم. التقييم والمراجعات من {esc(c['merchant'])} نفسها، والسعر من المتجر يوم {UPDATED_AR}.</p>
-<p class="lead">الترتيب: التقييم الأول، وبعده عدد المراجعات، وبعده الخصم. يعني 4.5 من 3,000 واحد بيسبق 4.9 من 12.</p>
+{lead_html}
 <div class="grid">{cards}</div>
 <p class="note">التقييمات مقروءة من صفحة كل منتج عند {esc(c['merchant'])}، وممكن تتغير. السعر المعتمد هو اللي على صفحة المتجر وقت الشراء.</p>
 </div>"""
