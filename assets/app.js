@@ -40,10 +40,10 @@
   function smallImage(raw) {
     try {
       const u = new URL(raw);
-      if (u.hostname !== 'f.nooncdn.com') return raw;
+      if (u.origin !== 'https://f.nooncdn.com' || u.username || u.password) return '';
       u.searchParams.set('width','320'); u.searchParams.set('format','webp');
       return u.href;
-    } catch (_) { return raw; }
+    } catch (_) { return ''; }
   }
   function card(r) {
     const pct = Math.round(discount(r));

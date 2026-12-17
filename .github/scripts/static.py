@@ -165,25 +165,55 @@ def short_title(s, max_words=7):
 MBASE = {"noon": "https://www.noon.com", "jumia": "https://www.jumia.com.eg"}
 
 
+SKU_RE = re.compile(r"[A-Za-z0-9_-]{4,40}\Z")
+
+
+def merchant_url(href, merchant):
+    """Accept only HTTPS product links on the catalogue's expected merchant."""
+    host = MBASE.get(merchant)
+    if not host or not isinstance(href, str) or re.search(r"[\x00-\x20\x7f\\]", href):
+        raise ValueError("Invalid merchant link")
+    relative = href.startswith("/") and not href.startswith("//")
+    url = host + href if relative else href
+    origin = urlsplit(host)
+    target = urlsplit(url)
+    if target.scheme != "https" or target.netloc != origin.netloc or not target.path.startswith("/"):
+        raise ValueError("Unexpected merchant origin")
+    return url, relative
+
+
 def outbound(href, merchant, cc):
-    """Absolute merchant URL. The catalogue stores site-relative merchant paths."""
-    url = (MBASE.get(merchant, COUNTRY[cc]["base"]) + href) if href.startswith("/") else href
-    if merchant == "jumia" or not href.startswith("/"):
+    url, relative = merchant_url(href, merchant)
+    if merchant == "jumia" or not relative:
         return url
-    return url + ("&" if "?" in url else "?") + TRACK
+    parts = urlsplit(url)
+    query = "&".join(filter(None, (parts.query, TRACK)))
+    return urlunsplit(parts._replace(query=query))
 
 
 def tracked(href, merchant):
+    merchant_url(href, merchant)
     if merchant == "jumia" or not href.startswith("/"):
         return href
-    return href + ("&" if "?" in href else "?") + TRACK
+    parts = urlsplit(href)
+    return urlunsplit(parts._replace(query="&".join(filter(None, (parts.query, TRACK)))))
 
 
 def pid(href):
-    parts = [x for x in href.split("?")[0].split("/") if x]
-    if len(parts) > 1 and parts[-1] == "p":
-        return parts[-2]
-    return parts[-1].replace(".html", "")
+    parts = [x for x in urlsplit(href).path.split("/") if x]
+    sku = (parts[-2] if len(parts) > 1 and parts[-1] == "p" else (parts[-1].removesuffix(".html") if parts else ""))
+    if not SKU_RE.fullmatch(sku):
+        raise ValueError("Invalid catalogue SKU")
+    return sku
+
+
+def validated_image(url):
+    if not isinstance(url, str) or re.search(r"[\x00-\x20\x7f\\,]", url):
+        raise ValueError("Invalid catalogue image URL")
+    parts = urlsplit(url)
+    if parts.scheme != "https" or parts.netloc != "f.nooncdn.com":
+        raise ValueError("Unexpected catalogue image origin")
+    return url
 
 
 def money(n):
@@ -254,9 +284,7 @@ def market_header(rp, cc, categories, active="", local=False):
 
 
 def image_variant(url, width):
-    parts = urlsplit(url)
-    if parts.hostname != "f.nooncdn.com":
-        return url
+    parts = urlsplit(validated_image(url))
     params = [(k, v) for k, v in parse_qsl(parts.query) if k not in ("width", "format")]
     params += [("width", width), ("format", "webp")]
     return urlunsplit(parts._replace(query=urlencode(params)))
@@ -334,6 +362,7 @@ def product_page(cc, p, cat_items=None, prev=None):
     cat_url = f"{rp}c/{cc}/{cat_slug}/"
     desc = (f"{name} بسعر {money(price)} {c['cur']} عند {c['merchant']}." if has_price
             else f"{name} عند {c['merchant']}. السعر الحالي على صفحة المتجر.")
+    img = validated_image(img)
     ld = {"@context": "https://schema.org", "@type": "Product", "name": name, "image": [img],
           "description": desc, "sku": sku}
     if has_price:
@@ -370,10 +399,6 @@ def product_page(cc, p, cat_items=None, prev=None):
         why = ('السعر ممكن يختلف حسب البائع. راجع السعر النهائي على صفحة نون.' if sku in MULTI
                else 'السعر مش متأكد منه دلوقتي. شوف السعر الحالي على صفحة نون.')
         price_html = f'<p class="priceline price-store">السعر عند المتجر</p><p class="state">{why}</p>'
-    hit_js = ('<script>(function(){var H="%sapi/hit?id=%s&cc=%s";'
-              'function s(t){try{navigator.sendBeacon?navigator.sendBeacon(H+"&t="+t):fetch(H+"&t="+t,{keepalive:true})}catch(e){}}'
-              's("v");document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a.buy"):null;if(a)s("c");},true);})();</script>'
-              % (rp, sku, cc))
     out += f'''<div class="wrap product-shell">
 <p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> <span aria-hidden="true">‹</span> <a href="{cat_url}">{esc(cat)}</a> <span aria-hidden="true">‹</span> <span>تفاصيل المنتج</span></p>
 <article class="product-main">
@@ -383,7 +408,7 @@ def product_page(cc, p, cat_items=None, prev=None):
     <div class="purchase">
       <p class="eyebrow">عند {esc(c['merchant'])}</p>
       {price_html}
-      <a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={sku}&amp;cc={cc}">شوف المنتج على نون {icon('external')}</a>
+      <a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={esc(sku)}&amp;cc={cc}">شوف المنتج على نون {icon('external')}</a>
       <p class="aff">لينك أفلييت، من غير زيادة في السعر عليك</p>
     </div>
     <p class="shop-note">{icon('check')} <span>الشراء والدفع والشحن عند نون. السعر النهائي هو اللي على صفحة المتجر.</span></p>
@@ -392,7 +417,7 @@ def product_page(cc, p, cat_items=None, prev=None):
     {details}
   </div>
 </article>
-{hit_js}
+<script src="{rp}assets/hit.js" defer></script>
 {rel}
 </div>'''
     return out + FOOT.replace("{rp}", rp), url
@@ -506,42 +531,13 @@ TRUST = [
   <input type="hidden" name="subject" value="رسالة من صفحة تواصل رِبح">
   <input type="hidden" name="from_name" value="موقع رِبح">
   <input type="checkbox" name="botcheck" style="display:none" tabindex="-1" autocomplete="off">
-  <label>الاسم<input type="text" name="name" required autocomplete="name"></label>
-  <label>البريد الإلكتروني<input type="email" name="email" required autocomplete="email" inputmode="email"></label>
-  <label>الرسالة<textarea name="message" rows="5" required></textarea></label>
+  <label>الاسم<input type="text" name="name" maxlength="120" required autocomplete="name"></label>
+  <label>البريد الإلكتروني<input type="email" name="email" maxlength="254" required autocomplete="email" inputmode="email"></label>
+  <label>الرسالة<textarea name="message" rows="5" maxlength="3000" required></textarea></label>
   <button type="submit" class="cbtn" id="cbtn">ابعت</button>
   <p class="cmsg" id="cmsg" role="status" aria-live="polite"></p>
 </form>
-<script>
-(function(){
-  var f=document.getElementById('cform'), m=document.getElementById('cmsg'), b=document.getElementById('cbtn');
-  if(!f) return;
-  var about=new URLSearchParams(location.search).get('about');
-  if(about){
-    var ta=f.querySelector('textarea[name="message"]');
-    if(ta && !ta.value) ta.value='سعر غير صحيح على صفحة: '+about+'\\nاللينك: '+location.origin+'\\nالسعر اللي شايفه على المتجر: ';
-  }
-  f.addEventListener('submit', function(e){
-    e.preventDefault();
-    b.disabled=true; m.className='cmsg'; m.textContent='بنبعت…';
-    var data=new FormData(f);
-    fetch(f.action,{method:'POST',body:data,headers:{'Accept':'application/json'}})
-      .then(function(r){ return r.json(); })
-      .then(function(j){
-        if(j && j.success){
-          f.reset(); m.className='cmsg ok'; m.textContent='وصلت رسالتك. هنرد عليك على البريد اللي كتبته.';
-        } else {
-          m.className='cmsg bad'; m.textContent='الرسالة ما اتبعتتش. جرّب تاني بعد شوية.';
-        }
-        b.disabled=false;
-      })
-      .catch(function(){
-        m.className='cmsg bad'; m.textContent='الرسالة ما اتبعتتش. جرّب تاني بعد شوية.';
-        b.disabled=false;
-      });
-  });
-})();
-</script>"""),
+<script src="../assets/contact.js" defer></script>"""),
 ]
 
 

@@ -47,42 +47,13 @@
   <input type="hidden" name="subject" value="رسالة من صفحة تواصل رِبح">
   <input type="hidden" name="from_name" value="موقع رِبح">
   <input type="checkbox" name="botcheck" style="display:none" tabindex="-1" autocomplete="off">
-  <label>الاسم<input type="text" name="name" required autocomplete="name"></label>
-  <label>البريد الإلكتروني<input type="email" name="email" required autocomplete="email" inputmode="email"></label>
-  <label>الرسالة<textarea name="message" rows="5" required></textarea></label>
+  <label>الاسم<input type="text" name="name" maxlength="120" required autocomplete="name"></label>
+  <label>البريد الإلكتروني<input type="email" name="email" maxlength="254" required autocomplete="email" inputmode="email"></label>
+  <label>الرسالة<textarea name="message" rows="5" maxlength="3000" required></textarea></label>
   <button type="submit" class="cbtn" id="cbtn">ابعت</button>
   <p class="cmsg" id="cmsg" role="status" aria-live="polite"></p>
 </form>
-<script>
-(function(){
-  var f=document.getElementById('cform'), m=document.getElementById('cmsg'), b=document.getElementById('cbtn');
-  if(!f) return;
-  var about=new URLSearchParams(location.search).get('about');
-  if(about){
-    var ta=f.querySelector('textarea[name="message"]');
-    if(ta && !ta.value) ta.value='سعر غير صحيح على صفحة: '+about+'\nاللينك: '+location.origin+'\nالسعر اللي شايفه على المتجر: ';
-  }
-  f.addEventListener('submit', function(e){
-    e.preventDefault();
-    b.disabled=true; m.className='cmsg'; m.textContent='بنبعت…';
-    var data=new FormData(f);
-    fetch(f.action,{method:'POST',body:data,headers:{'Accept':'application/json'}})
-      .then(function(r){ return r.json(); })
-      .then(function(j){
-        if(j && j.success){
-          f.reset(); m.className='cmsg ok'; m.textContent='وصلت رسالتك. هنرد عليك على البريد اللي كتبته.';
-        } else {
-          m.className='cmsg bad'; m.textContent='الرسالة ما اتبعتتش. جرّب تاني بعد شوية.';
-        }
-        b.disabled=false;
-      })
-      .catch(function(){
-        m.className='cmsg bad'; m.textContent='الرسالة ما اتبعتتش. جرّب تاني بعد شوية.';
-        b.disabled=false;
-      });
-  });
-})();
-</script>
+<script src="../assets/contact.js" defer></script>
 </div></main>
 <footer class="foot"><div class="wrap">
   <div class="row"><b>رِبح</b><span>سوق بيجمع منتجات من متاجر حقيقية، وكل منتج بيوديك على صفحته عند المتجر. مش بنبيع ومش بنشحن.</span></div>

@@ -1,3 +1,5 @@
+import { COUNTRIES, ID, noonImage, ORIGIN, securityHeaders } from '../_lib/security.js';
+
 // GET /s/<slug> — one demo store, rendered from KV.
 //
 // The page is a preview: it shows the store name the visitor typed and the products
@@ -46,7 +48,7 @@ function notFound() {
 </body></html>`;
   return new Response(html, {
     status: 404,
-    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+    headers: { ...securityHeaders, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
   });
 }
 
@@ -77,12 +79,11 @@ function expired(rec, slug) {
 </body></html>`;
   return new Response(html, {
     status: 410,
-    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60', 'x-robots-tag': 'noindex' },
+    headers: { ...securityHeaders, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60', 'x-robots-tag': 'noindex' },
   });
 }
 
 function card(p) {
-  const off = 0;
   return `<a class="card in" href="/p/${esc(p.cc || '')}/${esc(p.id)}/">
   <div class="thumb"><img loading="lazy" decoding="async" src="${esc(p.image)}" alt="${esc(p.title)}"></div>
   <div class="card-body">
@@ -95,7 +96,9 @@ function card(p) {
 }
 
 function page(rec, slug, origin) {
-  const products = (rec.products || []).map((p) => ({ ...p, cc: rec.cc }));
+  const products = rec.products.slice(0, 5)
+    .filter(p => p && typeof p.id === 'string' && ID.test(p.id) && noonImage(p.image))
+    .map(p => ({ ...p, cc: rec.cc }));
   const first = products[0] || {};
   const share = `${origin}/s/${slug}`;
   const title = `${rec.name} — متجر تجريبي على رِبح`;
@@ -123,9 +126,6 @@ function page(rec, slug, origin) {
 <meta property="og:url" content="${esc(share)}">
 ${first.image ? `<meta property="og:image" content="${esc(first.image)}">` : ''}
 <meta name="twitter:card" content="summary_large_image">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/style.css">
 <style>
 .store-head{padding:38px 0 6px}
@@ -173,7 +173,7 @@ ${cards}
 }
 
 export async function onRequestGet(context) {
-  const { params, env, request } = context;
+  const { params, env } = context;
   const slug = String((params && params.slug) || '').toLowerCase();
   if (!/^[a-z0-9-]{3,40}$/.test(slug)) return notFound();
   if (!env.HITS) return notFound();
@@ -185,13 +185,16 @@ export async function onRequestGet(context) {
   } catch (e) {
     return notFound();
   }
-  if (!rec || !rec.name || !Array.isArray(rec.products) || !rec.products.length) return notFound();
+  if (!rec || typeof rec.name !== 'string' || !rec.name || !COUNTRIES.has(rec.cc) || !Array.isArray(rec.products) || !rec.products.length) return notFound();
   // Records written before expiry existed fall back to 30 days from creation.
-  const exp = rec.exp || (rec.created ? new Date(Date.parse(rec.created) + 30 * 86400000).toISOString() : null);
-  if (exp && Date.parse(exp) < Date.now()) return expired({ ...rec, exp }, slug);
+  const expires = rec.exp ? Date.parse(rec.exp) : Date.parse(rec.created) + 30 * 86400000;
+  if (!Number.isFinite(expires)) return notFound();
+  const exp = new Date(expires).toISOString();
+  if (expires < Date.now()) return expired({ ...rec, exp }, slug);
   rec = { ...rec, exp };
-  return new Response(page(rec, slug, new URL(request.url).origin), {
+  return new Response(page(rec, slug, ORIGIN), {
     headers: {
+      ...securityHeaders,
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'public, max-age=300',
       'x-robots-tag': 'noindex',

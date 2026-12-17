@@ -1,3 +1,6 @@
+import { allowBurst, cataloguePage, COUNTRIES, ID, limitedText, noonImage, ORIGIN, ownerStatus, sameOriginPost, json } from '../_lib/security.js';
+import { boundedList, isDemo } from '../_lib/kv.js';
+
 // POST /api/store — builds one demo store from the live catalogue.
 //
 // A demo store is a preview, not a shop: it holds a name, a country and up to five
@@ -16,25 +19,17 @@ const PER_VISITOR_PER_DAY = 3;
 const PER_NETWORK_PER_DAY = 6;
 const MAX_PRODUCTS = 5;
 const NAME_MAX = 40;
-const ID_RE = /^[A-Za-z0-9_-]{4,40}$/;
+const MAX_BODY_BYTES = 2048;
+const MAX_PRODUCT_BYTES = 192 * 1024;
+const NOON_HEADERS = { accept: 'image/*' };
 const CUR = { eg: 'ج.م', ae: 'د.إ' };
 const CC_NAME = { eg: 'مصر', ae: 'الإمارات' };
-
-const json = (obj, status = 200, extra = {}) =>
-  new Response(JSON.stringify(obj), {
-    status,
-    headers: {
-      'content-type': 'application/json; charset=utf-8',
-      'cache-control': 'no-store',
-      ...extra,
-    },
-  });
 
 const today = () => new Date().toISOString().slice(0, 10);
 
 function cleanName(raw) {
   if (typeof raw !== 'string') return '';
-  const s = raw.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  const s = raw.replace(/[\u0000-\u001f\u007f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim();
   return s.slice(0, NAME_MAX);
 }
 
@@ -58,18 +53,9 @@ async function networkHash(request) {
 // running counter, so a store that has expired and been dropped by KV frees its slot
 // and the 500 cap can never be exhausted permanently by abandoned demos.
 async function countStores(env) {
-  let cursor;
-  let n = 0;
-  do {
-    const page = await env.HITS.list({ prefix: 'demo:', cursor, limit: 1000 });
-    for (const k of page.keys) {
-      const name = k.name;
-      if (name === 'demo:n' || name.startsWith('demo:v:') || name.startsWith('demo:ip:')) continue;
-      n++;
-    }
-    cursor = page.list_complete ? null : page.cursor;
-  } while (cursor);
-  return n;
+  // Quota decision must not proceed with a partial view of KV.
+  const keys = await boundedList(env.HITS, 'demo:', isDemo, 6);
+  return keys?.length ?? TOTAL_CAP;
 }
 
 async function bump(env, key, ttl) {
@@ -108,18 +94,18 @@ async function makeSlug(env, name) {
 // Read one product from its own page on the live store. That page is generated from
 // the same catalogue data the real store uses, so the price here is the merchant's
 // price as the store itself shows it — never a number computed on the side.
-async function readProduct(origin, cc, id) {
-  const url = `${origin}/p/${cc}/${id}/`;
+async function readProduct(env, cc, id) {
   let res;
   try {
-    res = await fetch(url, { headers: { accept: 'text/html' } });
+    res = await cataloguePage(env, cc, id);
   } catch (e) {
     return { error: 'مش قادر أفتح صفحة المنتج دلوقتي. جرّب تاني بعد شوية.' };
   }
-  if (!res.ok) {
+  if (!res) {
     return { error: `المنتج (${id}) مش موجود في كتالوج ${CC_NAME[cc]}، فمش هينفع أحطه في المتجر.` };
   }
-  const html = await res.text();
+  let html;
+  try { html = await limitedText(res, MAX_PRODUCT_BYTES); } catch { return { error: 'صفحة المنتج مش مقروءة.' }; }
   const m = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
   if (!m) return { error: `صفحة المنتج (${id}) مش مكتملة، فمش هينفع أحطه في المتجر.` };
   let ld;
@@ -128,15 +114,13 @@ async function readProduct(origin, cc, id) {
   } catch (e) {
     return { error: `صفحة المنتج (${id}) فيها بيانات مش مقروءة.` };
   }
-  if (ld.sku && String(ld.sku) !== String(id)) {
+  if (ld?.['@type'] !== 'Product' || ld.sku !== id) {
     return { error: `صفحة المنتج (${id}) بتشاور على منتج تاني.` };
   }
   const title = typeof ld.name === 'string' ? ld.name.trim() : '';
-  let image = Array.isArray(ld.image) ? ld.image[0] : ld.image;
-  // Same size the store's own cards ask the merchant's CDN for.
-  if (typeof image === 'string' && image.indexOf('?') === -1 && image.indexOf('nooncdn.com') > -1) {
-    image += '?width=600';
-  }
+  const imageUrl = noonImage(Array.isArray(ld.image) ? ld.image[0] : ld.image);
+  if (imageUrl && !imageUrl.searchParams.has('width')) imageUrl.searchParams.set('width', '600');
+  const image = imageUrl?.href;
   const offer = (ld.offers && (Array.isArray(ld.offers) ? ld.offers[0] : ld.offers)) || {};
   // The catalogue writes thousands with commas ("8,950"), so read the digits rather
   // than trusting Number() with the raw string.
@@ -156,12 +140,13 @@ async function readProduct(origin, cc, id) {
   // The image must actually load, or the store would show a broken shop.
   let ok = false;
   try {
-    const head = await fetch(image, { method: 'HEAD' });
+    const head = await fetch(image, { method: 'HEAD', headers: NOON_HEADERS, redirect: 'error', signal: AbortSignal.timeout(5000) });
     const type = head.headers.get('content-type') || '';
     ok = head.ok && type.startsWith('image/');
     if (!ok) {
-      const get = await fetch(image, { headers: { range: 'bytes=0-2047' } });
+      const get = await fetch(image, { headers: { ...NOON_HEADERS, range: 'bytes=0-2047' }, redirect: 'error', signal: AbortSignal.timeout(5000) });
       ok = get.ok && (get.headers.get('content-type') || '').startsWith('image/');
+      if (get.body) await get.body.cancel().catch(() => {});
     }
   } catch (e) {
     ok = false;
@@ -177,22 +162,28 @@ export async function onRequestPost(context) {
   const { request, env } = context;
   if (!env.HITS) return json({ error: 'التخزين مش مربوط دلوقتي، فمش هقدر أعمل متجر.' }, 501);
 
+  if (!sameOriginPost(request)) return json({ error: 'الطلب لازم ييجي من رِبح.' }, 403);
+  if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') || '')) return json({ error: 'الطلب لازم يبقى JSON.' }, 415);
+  if (!await allowBurst(request, env, 'demo', 8, 60)) return json({ error: 'طلبات كتير. جرّب بعد دقيقة.' }, 429, { 'Retry-After': '60' });
   let body;
   try {
-    body = await request.json();
+    body = JSON.parse(await limitedText(request, MAX_BODY_BYTES));
   } catch (e) {
+    if (e instanceof RangeError) return json({ error: 'الطلب كبير زيادة.' }, 413);
+    return json({ error: 'الطلب مش مفهوم.' }, 400);
+  }
+  if (!body || Object.getPrototypeOf(body) !== Object.prototype || Object.keys(body).some(key => !['name', 'cc', 'ids'].includes(key))) {
     return json({ error: 'الطلب مش مفهوم.' }, 400);
   }
 
   const name = cleanName(body && body.name);
   if (!name) return json({ error: `اكتب اسم المتجر (لحد ${NAME_MAX} حرف).` }, 400);
 
-  const cc = body && body.cc === 'ae' ? 'ae' : 'eg';
-  const rawIds = Array.isArray(body && body.ids) ? body.ids : [];
-  const ids = [...new Set(rawIds.filter((x) => typeof x === 'string'))];
-  if (!ids.length) return json({ error: 'اختار منتج واحد على الأقل من الكتالوج.' }, 400);
-  if (ids.length > MAX_PRODUCTS) return json({ error: `الحد الأقصى ${MAX_PRODUCTS} منتجات في المتجر الواحد.` }, 400);
-  if (!ids.every((id) => ID_RE.test(id))) return json({ error: 'فيه منتج مش معروف.' }, 400);
+  const { cc, ids } = body;
+  if (!COUNTRIES.has(cc) || !Array.isArray(ids) || !ids.length || ids.length > MAX_PRODUCTS ||
+      new Set(ids).size !== ids.length || !ids.every(id => typeof id === 'string' && ID.test(id))) {
+    return json({ error: 'اختار من منتج واحد لحد خمسة منتجات مختلفة من الكتالوج.' }, 400);
+  }
 
   const day = today();
   const vid = visitorId(request);
@@ -215,10 +206,9 @@ export async function onRequestPost(context) {
     }
   }
 
-  const origin = new URL(request.url).origin;
   const picked = [];
   for (const id of ids) {
-    const p = await readProduct(origin, cc, id);
+    const p = await readProduct(env, cc, id);
     if (p.error) return json({ error: p.error }, 400);
     picked.push(p);
   }
@@ -226,12 +216,12 @@ export async function onRequestPost(context) {
   const slug = await makeSlug(env, name);
   const created = new Date();
   const record = {
-    v: 1,
+    v: 2,
     name,
     cc,
     created: created.toISOString(),
     exp: new Date(created.getTime() + LIFE_DAYS * 86400000).toISOString(),
-    src: typeof body.src === 'string' && /^[a-z]{1,12}$/.test(body.src) ? body.src : '',
+    src: (await ownerStatus(request, env)) === 200 ? 'owner' : '',
     products: picked,
   };
   await env.HITS.put('demo:' + slug, JSON.stringify(record), { expirationTtl: KEEP_DAYS * 86400 });
@@ -239,7 +229,6 @@ export async function onRequestPost(context) {
   // Count this store against the visitor too, including a visitor who arrived without
   // a cookie: otherwise the first store of every new visitor would go uncounted.
   const countedVid = vid || crypto.randomUUID();
-  await bump(env, 'demo:n');
   await bump(env, `demo:v:${countedVid}:${day}`, 172800);
   if (net) await bump(env, `demo:ip:${net}:${day}`, 172800);
 
@@ -248,7 +237,7 @@ export async function onRequestPost(context) {
     : `rbv=${countedVid}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax`;
 
   const headers = cookie ? { 'set-cookie': cookie } : {};
-  return json({ slug, url: `${origin}/s/${slug}`, name, products: picked.length, exp: record.exp }, 200, headers);
+  return json({ slug, url: `${ORIGIN}/s/${slug}`, name, products: picked.length, exp: record.exp }, 200, headers);
 }
 
 export async function onRequestGet() {
