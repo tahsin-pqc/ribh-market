@@ -60,7 +60,8 @@ def changed():
     head = os.environ.get("HEAD_SHA", "").strip() or "HEAD"
     rng = base + ".." + head if base and set(base) != {"0"} else "HEAD~1..HEAD"
     try:
-        paths = git("diff", "--name-only", rng).splitlines()
+        # --diff-filter=d drops deletions: a removed page can never answer 200
+        paths = git("diff", "--name-only", "--diff-filter=d", rng).splitlines()
     except subprocess.CalledProcessError:
         # a shallow checkout has no parent to diff against: read the last commit itself
         try:
