@@ -213,13 +213,16 @@ export async function onRequestPost(context) {
   };
   await env.HITS.put('demo:' + slug, JSON.stringify(record));
 
+  // Count this store against the visitor too, including a visitor who arrived without
+  // a cookie: otherwise the first store of every new visitor would go uncounted.
+  const countedVid = vid || crypto.randomUUID();
   await bump(env, 'demo:n');
-  if (vid) await bump(env, `demo:v:${vid}:${day}`, 172800);
+  await bump(env, `demo:v:${countedVid}:${day}`, 172800);
   if (net) await bump(env, `demo:ip:${net}:${day}`, 172800);
 
   const cookie = vid
     ? null
-    : `rbv=${crypto.randomUUID()}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax`;
+    : `rbv=${countedVid}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax`;
 
   const headers = cookie ? { 'set-cookie': cookie } : {};
   return json({ slug, url: `${origin}/s/${slug}`, name, products: picked.length }, 200, headers);
