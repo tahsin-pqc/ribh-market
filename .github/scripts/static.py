@@ -128,6 +128,7 @@ def price_label(sku):
 
 
 CAT_PER_PAGE = 24  # cards per static category page; every product gets an internal link
+CAT_MAX_PAGES = 3    # temporary cap: Cloudflare Pages Free allows 20,000 files per deployment
 
 
 def cat_sorted(items):
@@ -503,6 +504,7 @@ def category_page(cc, cat, items, n_all, page=1):
     slug = SLUG.get(cat, "all")
     ordered = cat_sorted(items)
     pages = max(1, -(-len(ordered) // CAT_PER_PAGE))
+    pages = min(pages, CAT_MAX_PAGES)
     page = max(1, min(page, pages))
     first = BASE + "/c/" + cc + "/" + slug + "/"
     url = first if page == 1 else first + str(page) + "/"
@@ -703,7 +705,7 @@ def main():
         urls.append(durl)
         for cat, items in by_cat.items():
             folder = ROOT / "c" / cc / SLUG.get(cat, "all")
-            n_pages = max(1, -(-len(items) // CAT_PER_PAGE))
+            n_pages = min(max(1, -(-len(items) // CAT_PER_PAGE)), CAT_MAX_PAGES)
             for page in range(1, n_pages + 1):
                 body, url = category_page(cc, cat, items, len(items), page)
                 out = folder / "index.html" if page == 1 else folder / str(page) / "index.html"
