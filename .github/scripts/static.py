@@ -93,9 +93,15 @@ BANDS = {
     "eg": (500, 1000, 2000, 3000, 5000, 10000, 20000),
     "ae": (50, 100, 200, 500, 1000, 2000, 5000),
 }
-BAND_MIN = 40          # enough products to be worth a page
+BAND_MIN = 25          # enough products to be worth a page
 BAND_MAX_SHARE = 0.5   # and no more than half the department
 BAND_PAGES = 40        # hard cap per country
+
+
+# A title that opens with these is the mount or the stand, not the device itself:
+# «حامل تلفزيون», «حامل لاب توب», «حامل كاميرا». Only checked at the head of the
+# title, so a real product that merely bundles a holder is untouched.
+ACCESSORY_HEAD = ("حامل", "holder")
 
 
 def band_good(cc, cat, items):
@@ -104,8 +110,16 @@ def band_good(cc, cat, items):
     if not kws:
         return []
     exc = EXCLUDE.get(cat, ())
-    return [p for p in items
-            if p[1] and p[1] > 0 and shows_price(pid(p[3])) and cat_score(p[0], kws, exc) > 0]
+    out = []
+    for p in items:
+        if not (p[1] and p[1] > 0 and shows_price(pid(p[3]))):
+            continue
+        if cat_score(p[0], kws, exc) <= 0:
+            continue
+        if kw_hits(title_words(p[0])[:2], ACCESSORY_HEAD):
+            continue
+        out.append(p)
+    return out
 
 
 def band_pages(cc, cat, items):
@@ -904,6 +918,9 @@ def budget_page(cc, cat, cap, sel, bands):
               for i, p in enumerate(shown)]}]
     extra = '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace('<', '\\u003c') + '</script>'
     cards = ''.join(card_html(p, cc, rp) for p in shown)
+    # the headline and the grid must never disagree
+    count_html = ('<bdi>' + format(len(shown), ",") + '</bdi> من <bdi>' + format(n, ",") + '</bdi> منتج'
+                  if n > len(shown) else '<bdi>' + format(n, ",") + '</bdi> منتج')
     out = head(title, desc, url, shown[0][4] if shown else '', extra, cc=cc, rp=rp, active=slug)
     others = "".join('<a class="band-chip" href="' + rp + "budget/" + cc + "/" + slug + "/" + str(k) + '/">تحت '
                      + money(k) + " " + c["cur"] + "</a>" for k, _ in bands if k != cap)
@@ -913,7 +930,7 @@ def budget_page(cc, cat, cap, sel, bands):
             + '</a> <span aria-hidden="true">‹</span> تحت ' + cap_txt + '</p>'
             '<div class="page-heading"><div class="ph-main"><p class="eyebrow">تسوّق بالميزانية</p>'
             '<h1>' + esc(cat) + ' تحت ' + cap_txt + '</h1></div>'
-            '<p class="heading-meta"><bdi>' + format(n, ",") + '</bdi> منتج بسعر أقل من ' + cap_txt + '</p></div>'
+            '<p class="heading-meta">' + count_html + ' بسعر أقل من ' + cap_txt + '</p></div>'
             '<p class="lead">منتجات من ' + esc(c["merchant"]) + ' سعرها أقل من ' + cap_txt
             + '، مرتبة من الأرخص. كل سعر جنبه تاريخ آخر تحقق من صفحة المتجر، والسعر المعتمد هو اللي على المتجر.</p>'
             + ('<p class="note">بنعرض أرخص ' + str(len(shown)) + ' هنا. الباقي في صفحة القسم.</p>' if n > len(shown) else '')

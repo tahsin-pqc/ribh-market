@@ -25,7 +25,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: clear old output (so trimmed products are really removed)
-        run: rm -rf p c deals about privacy terms contact best saved data/eg data/ae
+        run: rm -rf p c deals about privacy terms contact best saved all budget data/eg data/ae
       - name: generate static pages
         run: python3 .github/scripts/static.py
       - name: split catalogue into on-demand chunks
