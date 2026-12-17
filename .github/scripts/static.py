@@ -272,13 +272,19 @@ def product_page(cc, p, cat_items=None, prev=None):
         old_html = (' <span class="waslbl">قبل الخصم</span> <s>' + money(old) + '</s>') if old and old > price else ''
         price_html = ('<p class="priceline">' + money(price) +
                       ' <span style="font-size:15px;color:#6C736B">' + c["cur"] + '</span>' + old_html + '</p>')
+    if multi:
+        state_line = ('<p class="state"><a href="' + rp + 'contact/?about=' + quote(name) +
+                      '">الإبلاغ عن سعر غير صحيح</a></p>')
+    else:
+        state_line = ('<p class="state">آخر تحقق من السعر: ' + UPDATED_AR + prev_note + ' · <a href="' + rp +
+                      'contact/?about=' + quote(name) + '">الإبلاغ عن سعر غير صحيح</a></p>')
     out += f"""<div class="single">
 <p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> ← <a href="{cat_url}">{esc(cat)}</a></p>
 <h1>{esc(name)}</h1>
 <img class="hero" src="{esc(big)}" alt="{esc(name)}" width="420" height="420" loading="eager">
 {price_html}
 <p class="specs">{esc(c['merchant'])} · {esc(cat)}</p>
-<p class="state">آخر تحقق من السعر: {UPDATED_AR}{prev_note} · <a href="{rp}contact/?about={quote(name)}">الإبلاغ عن سعر غير صحيح</a></p>
+{state_line}
 <a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={pid(href)}&amp;cc={cc}">اشترِ من {esc(c['merchant'])} ↗</a>
 {hit_js}
 <p class="aff">لينك أفلييت</p>
