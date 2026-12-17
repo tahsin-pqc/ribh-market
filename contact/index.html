@@ -14,22 +14,31 @@
 <meta property="og:url" content="https://rebh.pages.dev/contact/">
 <meta property="og:image" content="">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#102820">
+<link rel="icon" href="../assets/favicon.svg">
 <link rel="stylesheet" href="../assets/style.css">
 <link rel="stylesheet" href="../assets/static.css">
 
 </head>
 <body>
-<header class="top"><div class="top-in">
-  <a class="brand" href="../"><b>رِبح</b><span>سوق مختار</span></a>
-  <nav class="countries" aria-label="البلد">
-    <a href="../" aria-current="page">مصر</a>
-    <a href="../ae/" >الإمارات</a>
-  </nav>
-</div></header>
-<main><div class="single">
+<a class="skip-link" href="#main">روح للمحتوى</a>
+<header class="top market-top">
+  <div class="top-in">
+    <a class="brand" href="../" aria-label="رِبح، الصفحة الرئيسية"><b>رِبح<span>.</span></b><small>دليل تسوّق</small></a>
+    <form class="market-search" action="../#all-sec" method="get" role="search">
+      <input id="q" name="q" type="search" placeholder="دوّر على منتج أو ماركة" aria-label="ابحث عن منتج أو ماركة" autocomplete="off" maxlength="120" required>
+      <button type="submit" aria-label="بحث"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span>بحث</span></button>
+    </form>
+    <nav class="countries" aria-label="اختار السوق"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 10c0 5-7 10-7 10s-7-5-7-10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/></svg><a href="../" aria-current="page">مصر</a><a href="../ae/">الإمارات</a></nav>
+  </div>
+  <div class="market-nav"><div class="nav-in">
+    <details class="category-menu" name="market-categories"><summary><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg><span>كل الأقسام</span></summary>
+      <nav class="menu-panel" aria-label="كل الأقسام"><a href="../c/eg/appliances/">أجهزة منزلية</a><a href="../c/eg/shoes/">أحذية</a><a href="../c/eg/baby-kids/">أطفال</a><a href="../c/eg/computer-accessories/">إكسسوارات كمبيوتر</a><a href="../c/eg/home-furniture/">بيت ومفروشات</a><a href="../c/eg/tablets/">تابلت</a><a href="../c/eg/storage/">تخزين</a><a href="../c/eg/sports/">رياضة</a><a href="../c/eg/smartwatches/">ساعات ذكية</a><a href="../c/eg/travel/">سفر</a><a href="../c/eg/automotive/">سيارات</a><a href="../c/eg/tv/">شاشات وتلفزيون</a><a href="../c/eg/networking/">شبكات</a><a href="../c/eg/bags/">شنط</a><a href="../c/eg/chargers/">شواحن وكابلات</a><a href="../c/eg/audio/">صوتيات</a><a href="../c/eg/printers-office/">طابعات ومكتب</a><a href="../c/eg/fragrance/">عطور</a><a href="../c/eg/skincare/">عناية بالبشرة</a><a href="../c/eg/haircare/">عناية بالشعر</a><a href="../c/eg/cameras/">كاميرات</a><a href="../c/eg/laptops/">لابتوبات</a><a href="../c/eg/school/">مدرسة</a><a href="../c/eg/kitchen/">مطبخ</a><a href="../c/eg/makeup/">مكياج</a><a href="../c/eg/mobiles/">موبايلات</a><a href="../c/eg/womens-fashion/">موضة حريمي</a><a href="../c/eg/mens-fashion/">موضة رجالي</a></nav>
+    </details>
+    <nav class="nav-links" aria-label="روابط السوق"><a class="nav-deals" href="../deals/eg/">الخصومات</a><a href="../best/">أفضل العروض</a><a href="../c/eg/mobiles/">موبايلات</a><a href="../c/eg/audio/">صوتيات</a><a href="../c/eg/home-furniture/">بيت ومفروشات</a><a href="../c/eg/womens-fashion/">موضة حريمي</a></nav>
+  </div></div>
+</header>
+<main id="main"><div class="single">
 <p class="crumb"><a href="../">رِبح</a> ← تواصل</p>
 <h1>تواصل</h1>
 <p class="lead">لو لقيت سعر مش مطابق لصفحة المتجر، أو منتج مش موجود عند المتجر، أو عندك سؤال عن الموقع — اكتب لنا هنا.</p>
@@ -51,9 +60,7 @@
   var about=new URLSearchParams(location.search).get('about');
   if(about){
     var ta=f.querySelector('textarea[name="message"]');
-    if(ta && !ta.value) ta.value='سعر غير صحيح على صفحة: '+about+'
-اللينك: '+location.origin+'
-السعر اللي شايفه على المتجر: ';
+    if(ta && !ta.value) ta.value='سعر غير صحيح على صفحة: '+about+'\nاللينك: '+location.origin+'\nالسعر اللي شايفه على المتجر: ';
   }
   f.addEventListener('submit', function(e){
     e.preventDefault();

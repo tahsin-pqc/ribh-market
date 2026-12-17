@@ -1,227 +1,245 @@
-/* رِبح — سوق مختار · client (chunked: never loads the whole catalogue) */
-(function () {
-  var root = document.getElementById('grid');
-  var moreBtn = document.getElementById('more');
-  var countEl = document.getElementById('count');
-  var chipsEl = document.getElementById('chips');
-  var searchEl = document.getElementById('q');
-  var sortEl = document.getElementById('sort');
-  var base = window.CHUNK_BASE;      // e.g. "data/eg/"
-  var st = { mode: 'd', page: 0, cat: null, q: '', loading: false, shown: 0, meta: null, index: null };
-  var MONEY = { eg: 'ج.م', ae: 'د.إ' };
-  var CUR = MONEY[window.CC] || '';
+/* Progressive enhancement for the server-rendered catalogue. */
+(() => {
+  'use strict';
+  const catalog = document.querySelector('[data-catalog]');
+  if (!catalog) return;
+  const get = id => document.getElementById(id);
+  const { catalog: kind, base, pageBase, cc, pages, total } = catalog.dataset;
+  const grid = get('grid'), more = get('more'), count = get('count'), sort = get('sort');
+  const category = kind === 'category', form = get('market-search'), input = get('q'), section = get('all-sec');
+  const money = cc === 'eg' ? 'ج.م' : 'د.إ', merchant = cc === 'eg' ? 'نون مصر' : 'نون الإمارات';
+  const fmt = new Intl.NumberFormat('en-US', {maximumFractionDigits: 2});
+  const month = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  const date = iso => {
+    const m = typeof iso === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+    return (m && month[+m[2]-1]) ? `آخر تحقق: ${+m[3]} ${month[+m[2]-1]} ${m[1]}` : 'السعر عند آخر تحقق';
+  };
+  const fmtNum = n => fmt.format(n);
+  const h = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const discount = r => r[2] > 0 && r[3] > r[2] ? (1 - r[2] / r[3]) * 100 : 0;
+  const cache = new Map();
+  let epoch = 0, busy = false, query = '', page = 0, buffer = [], searchIndex = [], matched = 0;
+  let categoryRows, meta, filtered = false, mode = 'd', serverHTML = grid.innerHTML;
+  let seen = new Set();
+  const PAGE_SIZE = 24;
+  const min = get('fmin'), max = get('fmax'), off = get('fdisc');
+  const allowedModes = ['d', 'cheap', 'rich', 'disc'];
 
-  function nf(n) { return (n || 0).toLocaleString('en-US'); }
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
-  function shopKey(r) { return r[7] || 'noon'; }
-  function shop(r) {
-    var k = shopKey(r), m = (st.meta && st.meta.merchants && st.meta.merchants[k]) || {};
-    return { key: k, base: m.base || m.merchantBase || '', name: m.name || m.merchant || '' };
-  }
-  function link(s, r) {
-    var href = r[4];
-    if (s.key === 'noon' && window.TRACK && href.charAt(0) === '/') {
-      return s.base + href + (href.indexOf('?') > -1 ? '&' : '?') + window.TRACK;
+  function read(url) {
+    if (!cache.has(url)) {
+      cache.set(url, fetch(url).then(r => {
+        if (!r.ok) throw new Error('Catalogue unavailable');
+        return r.json();
+      }).catch(err => { cache.delete(url); throw err; }));
     }
-    return s.base + href;
+    return cache.get(url);
   }
-
-  function shortTitle(s) {
-    s = String(s || '').replace(/\s+/g, ' ').trim();
-    if (!s) return '';
-    var cut = s, i;
-    ['،', ' - ', ' – ', ' — ', '|', '(', '/'].forEach(function (sep) {
-      i = cut.indexOf(sep);
-      if (i > 0) cut = cut.slice(0, i);
-    });
-    var w = cut.split(' ');
-    if (w.length < 2) { cut = s; w = cut.split(' '); }
-    if (w.length > 7) w = w.slice(0, 7);
-    var tail = ['و', 'من', 'مع', 'في', 'على', 'بـ', 'لل', 'أو', 'او', 'مانع', 'مضاد', 'مقاوم', 'متعدد', 'متعددة', 'ضد', 'بدون', 'لـ', 'ذات', 'ذو'];
-    while (w.length && tail.indexOf(w[w.length - 1]) > -1) w.pop();
-    var out = w.join(' ').replace(/[ ،,.ـ\-–—]+$/, '');
-    return out || s.slice(0, 40);
+  function price(value, old = 0) {
+    return value > 0 ? `<span class="price"><bdi>${fmtNum(value)}</bdi> <small>${money}</small></span>${old > value ? `<s class="old"><bdi>${fmtNum(old)}</bdi></s>` : ''}` : '<span class="price price-store">السعر عند المتجر</span>';
   }
-
+  function smallImage(raw) {
+    try {
+      const u = new URL(raw);
+      if (u.hostname !== 'f.nooncdn.com') return raw;
+      u.searchParams.set('width','320'); u.searchParams.set('format','webp');
+      return u.href;
+    } catch (_) { return raw; }
+  }
   function card(r) {
-    var s = shop(r), a = document.createElement('a');
-    a.className = 'card in';
-    a.href = window.PAGE_BASE + r[0] + '/';
-    var off = r[3] && r[3] > r[2] ? Math.round((1 - r[2] / r[3]) * 100) : 0;
-    a.innerHTML =
-      '<div class="thumb"><img loading="lazy" decoding="async" src="' + esc(r[5]) + '" alt="' + esc(r[1]) + '"></div>' +
-      '<div class="card-body">' +
-        '<div class="tags"><span class="tag">' + esc(r[6]) + '</span>' +
-          (off >= 5 ? '<span class="tag gold">خصم ' + off + '%</span>' : '') + '</div>' +
-        '<h3 class="title">' + esc(shortTitle(r[1])) + '</h3>' +
-        '<p class="merchant">' + esc(s.name) + '</p>' +
-        '<div class="price-row"><span class="price">' + (r[2] ? nf(r[2]) + ' <i>' + esc(CUR) + '</i>' : 'السعر عند المتجر') + '</span>' +
-          (r[3] && r[3] > r[2] ? '<span class="old">' + nf(r[3]) + '</span>' : '') + '</div>' +
-      '</div>';
-    return a;
+    const pct = Math.round(discount(r));
+    const badge = pct >= 5 ? `<span class="tag sale">خصم <bdi>${pct}%</bdi></span>` : '';
+    return `<a class="card" data-sku="${h(r[0])}" href="${pageBase}${encodeURIComponent(r[0])}/">` +
+      `<div class="thumb"><img loading="lazy" decoding="async" src="${h(smallImage(r[5]))}" alt="" width="300" height="300">${badge}</div>` +
+      `<div class="card-body"><p class="merchant">${merchant} <span aria-hidden="true">·</span> ${h(r[6])}</p>` +
+      `<h3 class="title" dir="auto">${h(r[1])}</h3><div class="price-row">${price(r[2], r[3])}</div>` +
+      `<p class="price-meta">${r[2] > 0 ? date(r[8]) : 'شوف السعر الحالي عند نون'}</p></div></a>`;
   }
-
-  function url(page) {
-    if (st.cat) return base + 'cat/' + st.cat + '/' + page + '.json';
-    return base + st.mode + '/' + page + '.json';
+  function hit(r) {
+    return `<a class="res" href="${pageBase}${encodeURIComponent(r[0])}/"><div><p class="merchant">${merchant} · ${h(r[3])}</p>` +
+      `<p class="res-t" dir="auto">${h(r[1])}</p></div><div class="res-value"><div>${price(r[2])}</div>` +
+      `<p class="price-meta">${r[2] > 0 ? date(r[4]) : 'شوف السعر الحالي عند نون'}</p></div></a>`;
   }
-
-  function load(page, replace) {
-    if (st.loading) return;
-    st.loading = true;
-    fetch(url(page)).then(function (r) {
-      if (!r.ok) throw new Error('x');
-      return r.json();
-    }).then(function (rows) {
-      if (replace) { root.innerHTML = ''; st.shown = 0; }
-      var frag = document.createDocumentFragment();
-      rows.forEach(function (r) { frag.appendChild(card(r)); });
-      root.appendChild(frag);
-      st.shown += rows.length;
-      st.page = page;
-      moreBtn.parentElement.style.display = rows.length ? 'grid' : 'none';
-      if (!st.shown) root.innerHTML = '<p class="empty">مفيش نتايج هنا.</p>';
-      st.loading = false;
-    }).catch(function () {
-      st.loading = false;
-      if (!st.shown) root.innerHTML = '<p class="empty">مش قادر أجيب المنتجات دلوقتي. جرّب تاني.</p>';
-    });
-  }
-
-  function setCount(n, label) {
-    countEl.textContent = nf(n) + ' ' + (label || 'منتج');
-  }
-
-  function chips() {
-    chipsEl.innerHTML = '';
-    var all = document.createElement('button');
-    all.className = 'chip'; all.type = 'button'; all.textContent = 'كل الأقسام';
-    all.setAttribute('aria-pressed', 'true');
-    all.addEventListener('click', function () { pick(null, all); });
-    chipsEl.appendChild(all);
-    st.meta.cats.forEach(function (c) {
-      var b = document.createElement('button');
-      b.className = 'chip'; b.type = 'button'; b.textContent = c.n;
-      b.setAttribute('aria-pressed', 'false');
-      b.dataset.slug = c.s; b.dataset.count = c.c;
-      b.addEventListener('click', function () { pick(c, b); });
-      chipsEl.appendChild(b);
-    });
-  }
-
-  function pick(cat, el) {
-    [].forEach.call(chipsEl.children, function (c) { c.setAttribute('aria-pressed', 'false'); });
-    el.setAttribute('aria-pressed', 'true');
-    if (searchEl) { searchEl.value = ''; st.q = ''; }
-    st.cat = cat ? cat.s : null;
-    setCount(cat ? cat.c : st.meta.count);
-    load(1, true);
-    document.getElementById('all-sec').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
-  // Arabic-aware normalisation: alef forms, ta marbuta, alef maqsura, diacritics, tatweel
   function norm(s) {
-    return String(s).toLowerCase()
-      .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '')
-      .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')
-      .replace(/\u0649/g, '\u064A')
-      .replace(/\u0629/g, '\u0647')
-      .replace(/[^\w\u0600-\u06FF\s]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
+    return s.toLowerCase().replace(/[\u064b-\u065f\u0670\u0640]/g, '').replace(/[أإآٱ]/g,'ا')
+      .replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[^\w\u0600-\u06ff\s]/g,' ').replace(/\s+/g,' ').trim();
   }
-
-  function search(q) {
-    var nq = norm(q);
-    st.q = nq;
-    if (!nq) { st.cat = null; setCount(st.meta.count); load(1, true); return; }
-    if (!st.index) {
-      root.innerHTML = '<p class="empty">بدوّر…</p>';
-      fetch(base + 's.json').then(function (r) { return r.json(); }).then(function (rows) {
-        for (var i = 0; i < rows.length; i++) rows[i][4] = norm(rows[i][1]);
-        st.index = rows;
-        search(q);
-      });
-      return;
+  function note(message) { grid.innerHTML = `<p class="empty">${h(message)}</p>`; }
+  function updateCount(n, label = 'منتج') { count.textContent = `${fmtNum(n)} ${label}`; }
+  function btn(show) { more.parentElement.hidden = !show; }
+  function setBusy(state) {
+    busy = state;
+    more.disabled = state;
+    grid.setAttribute('aria-busy', String(state));
+  }
+  function addRows(rows) {
+    const next = rows.filter(r => {
+      if (seen.has(r[0])) return false;
+      seen.add(r[0]);
+      return true;
+    });
+    grid.insertAdjacentHTML('beforeend', next.map(card).join(''));
+  }
+  async function appendCurrent(token) {
+    let maxPages, folder;
+    if (category) {
+      maxPages = +pages;
+    } else {
+      meta = meta || await read(`${base}meta.json`);
+      if (token !== epoch) return;
+      folder = mode === 'rich' ? 'cheap' : mode;
+      maxPages = Number(meta.pages[folder] || 0);
     }
-    var tokens = nq.split(' ');
-    var hits = [];
-    for (var i = 0; i < st.index.length; i++) {
-      var r = st.index[i], t = r[4];
-      var ok = true, score = 0;
-      for (var k = 0; k < tokens.length; k++) {
-        var pos = t.indexOf(tokens[k]);
-        if (pos === -1) { ok = false; break; }        // every token must be there
-        score += tokens[k].length * 2 + (pos === 0 ? 6 : 0) + (t.charAt(pos - 1) === ' ' ? 3 : 0);
+    let output = [];
+    while (output.length < PAGE_SIZE && (buffer.length || page < maxPages)) {
+      if (!buffer.length) {
+        const next = page + 1;
+        const url = category ? `${base}${next}.json` : `${base}${folder}/${mode === 'rich' ? maxPages - page : next}.json`;
+        const rows = await read(url);
+        if (token !== epoch) return;
+        page = next;
+        buffer = (mode === 'rich' ? rows.slice().reverse() : rows.slice()).filter(r => !seen.has(r[0]));
       }
-      if (!ok) continue;
-      if (t.indexOf(nq) > -1) score += 12;             // whole phrase in the title
-      hits.push([score, r]);
+      output = output.concat(buffer.splice(0, PAGE_SIZE - output.length));
     }
-    hits.sort(function (a, b) { return b[0] - a[0] || a[1][2] - b[1][2]; });
-    root.innerHTML = '';
-    if (!hits.length) {
-      root.innerHTML = '<p class="empty">مفيش منتج في الكتالوج فيه «' + esc(q.trim()) +
-        '». جرّب كلمة أقصر أو اسم الماركة.</p>';
-      setCount(0, 'نتيجة');
-      moreBtn.parentElement.style.display = 'none';
+    addRows(output);
+    btn(buffer.length > 0 || page < maxPages);
+    if (!seen.size) note('مفيش منتجات بالترتيب ده دلوقتي.');
+    if (!category && mode !== 'd') updateCount(mode === 'disc' ? meta.deals : seen.size, mode === 'disc' ? 'عرض' : 'منتج ظاهر');
+  }
+  function appendFiltered() {
+    addRows(buffer.splice(0, PAGE_SIZE));
+    btn(buffer.length > 0);
+    if (!seen.size) note('مفيش منتجات بالفلتر ده. جرّب توسّع السعر أو تقلّل الخصم.');
+  }
+  function appendSearch() {
+    const set = buffer.splice(0, PAGE_SIZE);
+    grid.insertAdjacentHTML('beforeend', set.map(hit).join(''));
+    btn(buffer.length > 0);
+  }
+  function params(p) {
+    const qs = p.toString();
+    history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+  }
+  function reset(restore = false) {
+    const token = ++epoch;
+    page = 0; buffer = []; seen = new Set();
+    grid.classList.remove('search-results');
+    grid.innerHTML = restore ? serverHTML : '';
+    if (restore) grid.querySelectorAll('[data-sku]').forEach(el => seen.add(el.dataset.sku));
+    setBusy(false);
+    return token;
+  }
+  function failure(token, message, initial) {
+    if (token !== epoch) return;
+    if (initial) note(message);
+    count.textContent = message;
+    btn(true);
+  }
+  async function find(raw, scroll) {
+    query = raw.trim();
+    const needle = norm(query), token = reset(!needle);
+    const heading = get('catalog-title');
+    get('home-sort').hidden = Boolean(needle);
+    sort.value = mode = 'd';
+    const p = new URLSearchParams();
+    if (needle) p.set('q', query);
+    params(p);
+    if (scroll) section.scrollIntoView({block:'start'});
+    if (!needle) {
+      query = ''; heading.textContent = 'تصفّح المنتجات'; updateCount(+total); btn(seen.size < +total); return;
+    }
+    btn(false);
+    heading.textContent = 'نتائج البحث';
+    count.textContent = 'بندوّر في الكتالوج…';
+    note('بندوّر في الكتالوج…'); setBusy(true);
+    try {
+      if (!searchIndex.length) searchIndex = (await read(`${base}s.json`)).map(r => [r, norm(r[1])]);
+      if (token !== epoch) return;
+      const words = needle.split(' '), found = [];
+      searchIndex.forEach(([r, text]) => {
+        let score = text.includes(needle) ? 14 : 0;
+        for (const word of words) {
+          const where = text.indexOf(word);
+          if (where < 0) return;
+          score += where === 0 ? 8 : (text[where - 1] === ' ' ? 3 : 1);
+        }
+        found.push([score, r]);
+      });
+      found.sort((a,b) => b[0] - a[0]);
+      buffer = found.map(x => x[1]); matched = buffer.length;
+      updateCount(matched, 'نتيجة');
+      if (!matched) { note(`مفيش نتيجة لـ «${query}». جرّب اسم أقصر أو اسم الماركة.`); return; }
+      grid.innerHTML = ''; grid.classList.add('search-results'); appendSearch();
+    } catch (_) { failure(token, 'البحث ما فتحش. جرّب تاني.', true); }
+    finally { if (token === epoch) setBusy(false); }
+  }
+  async function apply() {
+    const chosen = allowedModes.includes(sort.value) ? sort.value : 'd';
+    mode = chosen;
+    if (!category) {
+      const token = reset(chosen === 'd');
+      if (chosen === 'd') { updateCount(+total); btn(seen.size < +total); return; }
+      btn(false); count.textContent = 'بنرتّب المنتجات…'; setBusy(true);
+      try { await appendCurrent(token); }
+      catch (_) { failure(token, 'الترتيب ما فتحش. جرّب تاني.', true); }
+      finally { if (token === epoch) setBusy(false); }
       return;
     }
-    var list = document.createElement('div');
-    list.className = 'results';
-    hits.slice(0, 60).forEach(function (h) {
-      var row = h[1], a = document.createElement('a');
-      a.className = 'res';
-      a.href = window.PAGE_BASE + row[0] + '/';
-      a.innerHTML = '<span class="res-t">' + esc(row[1]) + '</span>' +
-                    '<span class="res-p">' + (row[2] ? nf(row[2]) + ' ' + esc(CUR) : 'السعر عند المتجر') + '</span>' +
-                    '<span class="res-c">' + esc(row[3]) + '</span>';
-      list.appendChild(a);
-    });
-    root.appendChild(list);
-    setCount(Math.min(hits.length, 60), 'نتيجة');
-    moreBtn.parentElement.style.display = 'none';
+    const low = min.value === '' ? null : Number(min.value), high = max.value === '' ? null : Number(max.value);
+    const percent = Number(off.value);
+    filtered = low !== null || high !== null || percent > 0 || mode !== 'd';
+    const token = reset(!filtered);
+    const p = new URLSearchParams();
+    if (low !== null) p.set('min', low);
+    if (high !== null) p.set('max', high);
+    if (percent) p.set('d', percent);
+    if (mode !== 'd') p.set('sort', mode);
+    params(p);
+    if (!filtered) { updateCount(+total, 'منتج في القسم'); btn(seen.size < +total); return; }
+    if (low !== null && high !== null && low > high) { updateCount(0); note('السعر من لازم يكون أقل من السعر إلى.'); btn(false); return; }
+    btn(false); count.textContent = 'بنفلتر المنتجات…'; setBusy(true);
+    try {
+      if (!categoryRows) categoryRows = (await Promise.all(Array.from({ length: +pages }, (_, i) => read(`${base}${i+1}.json`)))).flat();
+      if (token !== epoch) return;
+      buffer = categoryRows.filter(r => {
+        if ((low !== null || high !== null) && !(r[2] > 0)) return false;
+        if (low !== null && r[2] < low) return false;
+        if (high !== null && r[2] > high) return false;
+        return !percent || discount(r) >= percent;
+      });
+      if (mode === 'cheap' || mode === 'rich') buffer.sort((a,b) => Number(!(a[2] > 0)) - Number(!(b[2] > 0)) || (mode === 'cheap' ? a[2]-b[2] : b[2]-a[2]));
+      if (mode === 'disc') buffer.sort((a,b) => discount(b) - discount(a));
+      updateCount(buffer.length, 'منتج مطابق'); appendFiltered();
+    } catch (_) { failure(token, 'الفلتر ما فتحش. جرّب تاني.', true); }
+    finally { if (token === epoch) setBusy(false); }
   }
-
-  function boot() {
-    fetch(base + 'meta.json').then(function (r) { return r.json(); }).then(function (m) {
-      st.meta = m;
-      var n = document.getElementById('n-count');
-      if (n) n.textContent = nf(m.count);
-      setCount(m.count);
-      chips();
-      st.page = 1;
-      st.shown = root.querySelectorAll('.card').length;
-      moreBtn.parentElement.style.display = st.shown < m.count ? 'grid' : 'none';
-    }).catch(function () {});
-
-    if (searchEl) {
-      var t = null;
-      searchEl.addEventListener('input', function (e) {
-        clearTimeout(t);
-        var v = e.target.value;
-        t = setTimeout(function () { search(v); }, 260);
+  async function moreRows() {
+    if (busy) return;
+    if (query) { if (matched && buffer.length) appendSearch(); else find(query, false); return; }
+    if (filtered) { if (buffer.length) appendFiltered(); else apply(); return; }
+    setBusy(true); const token = epoch;
+    try { if (!seen.size) grid.innerHTML = ''; await appendCurrent(token); }
+    catch (_) { failure(token, 'التحميل ما كملش. جرّب تاني.', !seen.size); }
+    finally { if (token === epoch) setBusy(false); }
+  }
+  const p = new URLSearchParams(location.search);
+  reset(true); btn(seen.size < +total);
+  more.addEventListener('click', moreRows);
+  sort.addEventListener('change', apply);
+  if (category) {
+    catalog.querySelector('.catalog-controls').hidden = false;
+    for (const [el, val] of [[min,'min'],[max,'max'],[off,'d'],[sort,'sort']]) {
+      if (p.has(val)) el.value = p.get(val);
+      let t;
+      el.addEventListener(el === min || el === max ? 'input' : 'change', () => {
+        clearTimeout(t); t = setTimeout(apply, el === min || el === max ? 220 : 0);
       });
     }
-    if (sortEl) sortEl.addEventListener('change', function (e) {
-      st.mode = e.target.value; st.cat = null;
-      [].forEach.call(chipsEl.children, function (c, i) { c.setAttribute('aria-pressed', i === 0 ? 'true' : 'false'); });
-      load(1, true);
-    });
-    moreBtn.addEventListener('click', function () { load(st.page + 1, false); });
-
-    var q0 = null;
-    try { q0 = new URLSearchParams(location.search).get('q'); } catch (e) {}
-    if (q0 && searchEl) { searchEl.value = q0; search(q0); }
-
-    var sb = document.querySelector('.search-btn');
-    if (sb) sb.addEventListener('click', function () {
-      if (searchEl) { searchEl.focus(); searchEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-    });
+    if (p.has('min') || p.has('max') || p.has('d') || p.has('sort')) apply();
+  } else {
+    get('home-sort').hidden = false;
+    form.addEventListener('submit', e => { e.preventDefault(); find(input.value, true); });
+    input.addEventListener('search', () => { if (!input.value && query) find('', false); });
+    if (p.has('q')) { input.value = p.get('q').slice(0,120); find(input.value, false); }
   }
-  boot();
 })();

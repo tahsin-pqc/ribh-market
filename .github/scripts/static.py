@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Static, crawler-readable pages for رِبح: one per product, per category, per country."""
 import json, os, pathlib, html, re, datetime
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit, urlunsplit, parse_qsl, urlencode
 from toppage import HTML as TOP_HTML
 from notfound import HTML as NF_HTML
 
@@ -130,10 +130,6 @@ CSS = ('<link rel="stylesheet" href="{rp}assets/style.css">\n'
        '<link rel="stylesheet" href="{rp}assets/static.css">')
 
 
-FILTER_HTML = '<div class="filters" id="filters">\n  <div class="frow">\n    <label class="fmin">من <input id="fmin" type="number" inputmode="numeric" min="0" placeholder="0"></label>\n    <label class="fmin">لـ <input id="fmax" type="number" inputmode="numeric" min="0" placeholder="أي سعر"></label>\n  </div>\n  <div class="chips" id="fdisc">\n    <button type="button" class="chip on" data-d="0">كل المنتجات</button>\n    <button type="button" class="chip" data-d="10">خصم 10%+</button>\n    <button type="button" class="chip" data-d="25">خصم 25%+</button>\n    <button type="button" class="chip" data-d="50">خصم 50%+</button>\n  </div>\n  <select class="sel" id="fsort" aria-label="ترتيب">\n    <option value="pick">ترتيب القسم</option>\n    <option value="cheap">الأرخص الأول</option>\n    <option value="rich">الأغلى الأول</option>\n    <option value="disc">أكبر خصم</option>\n  </select>\n  <p class="fcount" id="fcount"></p>\n</div>'
-
-FILTER_JS = '<script>\n(function(){\n  var BASE="__BASE__", PAGES=__PAGES__, PBASE="__PAGEBASE__", CUR="__CUR__";\n  var grid=document.getElementById(\'cgrid\'), box=document.getElementById(\'filters\');\n  if(!grid||!box) return;\n  var minEl=document.getElementById(\'fmin\'), maxEl=document.getElementById(\'fmax\');\n  var sortEl=document.getElementById(\'fsort\'), discEl=document.getElementById(\'fdisc\');\n  var cnt=document.getElementById(\'fcount\');\n  var st={min:\'\',max:\'\',d:0,sort:\'pick\'}, all=null, loading=false;\n  var q=new URLSearchParams(location.search);\n  st.min=q.get(\'min\')||\'\'; st.max=q.get(\'max\')||\'\'; st.d=parseInt(q.get(\'d\')||\'0\',10)||0; st.sort=q.get(\'sort\')||\'pick\';\n  function nf(n){return (n||0).toLocaleString(\'en-US\');}\n  function esc(s){return String(s==null?\'\':s).replace(/[&<>"]/g,function(c){return {\'&\':\'&amp;\',\'<\':\'&lt;\',\'>\':\'&gt;\',\'"\':\'&quot;\'}[c];});}\n  function off(r){return r[3]&&r[3]>r[2]?(1-r[2]/r[3]):0;}\n  function paint(){\n    if(!all) return;\n    var lo=st.min===\'\'?null:parseFloat(st.min), hi=st.max===\'\'?null:parseFloat(st.max);\n    var rows=all.filter(function(r){\n      if(lo!==null&&r[2]<lo) return false;\n      if(hi!==null&&r[2]>hi) return false;\n      if(st.d&&off(r)*100<st.d) return false;\n      return true;\n    });\n    if(st.sort===\'cheap\') rows.sort(function(a,b){return a[2]-b[2];});\n    else if(st.sort===\'rich\') rows.sort(function(a,b){return b[2]-a[2];});\n    else if(st.sort===\'disc\') rows.sort(function(a,b){return off(b)-off(a);});\n    rows=rows.slice(0,120);\n    var html=\'\';\n    for(var i=0;i<rows.length;i++){\n      var r=rows[i], o=Math.round(off(r)*100);\n      html+=\'<a href="\'+PBASE+r[0]+\'/"><img src="\'+esc(r[5])+\'" alt="\'+esc(r[1])+\'" loading="lazy">\'+\n            (o>=10?\'<span class="rate">خصم \'+o+\'%</span>\':\'\')+\n            esc(r[1].slice(0,70))+\'<b>\'+nf(r[2])+\' \'+CUR+\'</b></a>\';\n    }\n    grid.innerHTML=html||\'<p class="empty">مفيش منتج بالفلتر ده. وسّع السعر أو شيل الخصم.</p>\';\n    cnt.textContent=rows.length?\'تحت الفلتر: \'+nf(rows.length)+\' منتج\':\'\';\n    var p=new URLSearchParams();\n    if(st.min!==\'\')p.set(\'min\',st.min); if(st.max!==\'\')p.set(\'max\',st.max);\n    if(st.d)p.set(\'d\',st.d); if(st.sort!==\'pick\')p.set(\'sort\',st.sort);\n    var qs=p.toString();\n    history.replaceState(null,\'\',location.pathname+(qs?\'?\'+qs:\'\'));\n  }\n  function ensure(){\n    if(all||loading) return;\n    loading=true;\n    var jobs=[];\n    for(var i=1;i<=PAGES;i++) jobs.push(fetch(BASE+i+\'.json\').then(function(r){return r.json();}));\n    Promise.all(jobs).then(function(parts){\n      all=[].concat.apply([],parts); loading=false; paint();\n    }).catch(function(){loading=false;});\n  }\n  minEl.value=st.min; maxEl.value=st.max; sortEl.value=st.sort;\n  [].forEach.call(discEl.children,function(b){b.classList.toggle(\'on\',parseInt(b.dataset.d,10)===st.d);});\n  function touch(){ensure();paint();}\n  minEl.addEventListener(\'input\',function(){st.min=minEl.value;touch();});\n  maxEl.addEventListener(\'input\',function(){st.max=maxEl.value;touch();});\n  sortEl.addEventListener(\'change\',function(){st.sort=sortEl.value;touch();});\n  [].forEach.call(discEl.children,function(b){b.addEventListener(\'click\',function(){\n    st.d=parseInt(b.dataset.d,10)||0;\n    [].forEach.call(discEl.children,function(x){x.classList.toggle(\'on\',x===b);});\n    touch();});});\n  if(st.min||st.max||st.d||st.sort!==\'pick\'){ensure();}\n})();\n</script>'
-
 
 def esc(s):
     return html.escape(str(s), quote=True)
@@ -196,7 +192,98 @@ def money(n):
     return "{:,}".format(int(n))
 
 
-def head(title, desc, canonical, image, extra="", p="../", og_type="website", cc="eg", rp="../../../"):
+
+ICONS = {
+    "search": '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
+    "menu": '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
+    "map": '<path d="M19 10c0 5-7 10-7 10s-7-5-7-10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/>',
+    "phone": '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 17h2"/>',
+    "home": '<path d="M3 11 12 4l9 7M5 10v10h14V10m-10 10v-6h6v6"/>',
+    "audio": '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="4" y="13" width="4" height="7" rx="1"/><rect x="16" y="13" width="4" height="7" rx="1"/>',
+    "fashion": '<path d="m9 4-6 4 3 5 3-2v9h8v-9l3 2 2-5-6-4a3.5 3.5 0 0 1-7 0Z"/>',
+    "arrow": '<path d="M19 12H5m6-6-6 6 6 6"/>',
+    "check": '<path d="m5 12 4 4L19 6"/>',
+    "external": '<path d="M13 5h6v6m0-6-9 9m7-1v6H5V7h6"/>',
+}
+NAV_PICKS = (("موبايلات", "موبايلات", "phone"), ("صوتيات", "سماعات", "audio"),
+             ("بيت ومفروشات", "البيت", "home"), ("موضة حريمي", "الموضة", "fashion"))
+
+
+def icon(name):
+    return (f'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" '
+            f'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{ICONS[name]}</svg>')
+
+
+def market_header(rp, cc, categories, active="", local=False):
+    market = rp + ("ae/" if cc == "ae" else "sa/" if cc == "sa" else "")
+    menu = "".join(f'<a href="{rp}c/{cc}/{SLUG[x]}/"'
+                   + (' aria-current="page"' if active == SLUG[x] else '')
+                   + f'>{esc(x)}</a>' for x in sorted(categories) if x in SLUG)
+    hot = []
+    for x, _, _ in NAV_PICKS:
+        if x in categories:
+            selected = ' aria-current="page"' if active == SLUG[x] else ''
+            hot.append(f'<a href="{rp}c/{cc}/{SLUG[x]}/"{selected}>{esc(x)}</a>')
+    links = ''.join(hot)
+    country = ''.join(f'<a href="{rp}{url}"' + (' aria-current="page"' if cc == key else '') + f'>{label}</a>'
+                      for key, url, label in (("eg", "", "مصر"), ("ae", "ae/", "الإمارات")))
+    deals_current = ' aria-current="page"' if active == 'deals' else ''
+    best_current = ' aria-current="page"' if active == 'best' else ''
+    deals = f'<a class="nav-deals" href="{rp}deals/{cc}/"{deals_current}>الخصومات</a>' if cc in COUNTRY else ''
+    best = f'<a href="{rp}best/"{best_current}>أفضل العروض</a>' if cc == "eg" else ''
+    search_market = rp if cc == "sa" else market
+    local_attr = ' id="market-search"' if local else ''
+    nav = f'<nav class="nav-links" aria-label="روابط السوق">{deals}{best}{links}</nav>'
+    return f'''<a class="skip-link" href="#main">روح للمحتوى</a>
+<header class="top market-top">
+  <div class="top-in">
+    <a class="brand" href="{market}" aria-label="رِبح، الصفحة الرئيسية"><b>رِبح<span>.</span></b><small>دليل تسوّق</small></a>
+    <form class="market-search"{local_attr} action="{search_market}#all-sec" method="get" role="search">
+      <input id="q" name="q" type="search" placeholder="دوّر على منتج أو ماركة" aria-label="ابحث عن منتج أو ماركة" autocomplete="off" maxlength="120" required>
+      <button type="submit" aria-label="بحث">{icon('search')}<span>بحث</span></button>
+    </form>
+    <nav class="countries" aria-label="اختار السوق">{icon('map')}{country}</nav>
+  </div>
+  <div class="market-nav"><div class="nav-in">
+    <details class="category-menu" name="market-categories"><summary>{icon('menu')}<span>كل الأقسام</span></summary>
+      <nav class="menu-panel" aria-label="كل الأقسام">{menu or f'<a href="{market}">الصفحة الرئيسية</a>'}</nav>
+    </details>
+    {nav}
+  </div></div>
+</header>'''
+
+
+def image_variant(url, width):
+    parts = urlsplit(url)
+    if parts.hostname != "f.nooncdn.com":
+        return url
+    params = [(k, v) for k, v in parse_qsl(parts.query) if k not in ("width", "format")]
+    params += [("width", width), ("format", "webp")]
+    return urlunsplit(parts._replace(query=urlencode(params)))
+
+
+def card_html(p, cc, rp):
+    c = COUNTRY[cc]
+    sku = pid(p[3])
+    has_price = bool(p[1]) and shows_price(sku)
+    has_disc = has_price and shows_discount(sku) and p[2] and p[2] > p[1]
+    off = round((1 - p[1] / p[2]) * 100) if has_disc else 0
+    old = f'<s class="old"><bdi>{money(p[2])}</bdi></s>' if off else ''
+    chip = f'<span class="tag sale">خصم <bdi>{off}%</bdi></span>' if off >= 5 else ''
+    img = image_variant(p[4], 320)
+    value = f'<span class="price"><bdi>{money(p[1])}</bdi> <small>{c["cur"]}</small></span>{old}' if has_price else '<span class="price price-store">السعر عند المتجر</span>'
+    sub = ('آخر تحقق: ' + ar_date(VERIFIED[sku])) if has_price else 'شوف السعر الحالي عند نون'
+    return (f'<a class="card" data-sku="{esc(sku)}" href="{rp}p/{cc}/{esc(sku)}/">'
+            f'<div class="thumb"><img src="{esc(img)}" alt="" decoding="async" loading="lazy" width="300" height="300">{chip}</div>'
+            f'<div class="card-body"><p class="merchant">{c["merchant"]} <span aria-hidden="true">·</span> {esc(p[5])}</p>'
+            f'<h3 class="title" dir="auto">{esc(p[0])}</h3><div class="price-row">{value}</div>'
+            f'<p class="price-meta">{sub}</p></div></a>')
+
+
+def all_categories(cc):
+    return HAVE.get(cc, set())
+
+def head(title, desc, canonical, image, extra="", p="../", og_type="website", cc="eg", rp="../../../", active=""):
     return f"""<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -213,21 +300,14 @@ def head(title, desc, canonical, image, extra="", p="../", og_type="website", cc
 <meta property="og:url" content="{canonical}">
 <meta property="og:image" content="{esc(image)}">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#102820">
+<link rel="icon" href="{rp}assets/favicon.svg">
 {CSS.format(rp=rp)}
 {extra}
 </head>
 <body>
-<header class="top"><div class="top-in">
-  <a class="brand" href="{rp}"><b>رِبح</b><span>سوق مختار</span></a>
-  <nav class="countries" aria-label="البلد">
-    <a href="{rp}" {'aria-current="page"' if cc == 'eg' else ''}>مصر</a>
-    <a href="{rp}ae/" {'aria-current="page"' if cc == 'ae' else ''}>الإمارات</a>
-  </nav>
-</div></header>
-<main>"""
+{market_header(rp, cc, all_categories(cc), active)}
+<main id="main">"""
 
 FOOT = """</main>
 <footer class="foot"><div class="wrap">
@@ -244,141 +324,78 @@ FOOT = """</main>
 def product_page(cc, p, cat_items=None, prev=None):
     c = COUNTRY[cc]
     href, cat, merchant = p[3], p[5], (p[6] if len(p) > 6 else "noon")
-    the_id = pid(href)
-    name, price, old, img = p[0], p[1], p[2], p[4]
-    multi = the_id in MULTI
-    tier = tier_of(the_id)
-    has_price = (not multi) and tier < 3
-    has_disc = (not multi) and tier == 1
-    vdate = ar_date(VERIFIED.get(the_id, ""))
-    prev_note = ""
-    if prev and not multi and the_id in prev and abs(prev[the_id] - price) > 0.01:
-        prev_note = f" · السعر اتغير من {money(prev[the_id])} {c['cur']} لـ {money(price)} {c['cur']}"
-    url = f"{BASE}/p/{cc}/{the_id}/"
-    cat_slug = SLUG.get(cat, "all")
+    sku, name, price, old, img = pid(href), p[0], p[1], p[2], p[4]
+    has_price = bool(price) and shows_price(sku)
+    has_disc = has_price and shows_discount(sku) and old and old > price
+    vdate = ar_date(VERIFIED[sku]) if has_price else ''
+    url = f"{BASE}/p/{cc}/{sku}/"
     rp = "../../../"
+    cat_slug = SLUG.get(cat, "all")
     cat_url = f"{rp}c/{cc}/{cat_slug}/"
-    if multi:
-        desc = (f"{name} عند {c['merchant']}. السعر عند المتجر بيختلف حسب البائع اللي بيظهرلك، "
-                f"فالسعر المعتمد هو اللي على صفحة المتجر وقت الشراء.")
-    else:
-        desc = f"{name} بسعر {money(price)} {c['cur']} عند {c['merchant']}، واللينك بيوديك على صفحة المنتج عند المتجر."
-    ld = {
-        "@context": "https://schema.org", "@type": "Product",
-        "name": name, "image": [img], "description": desc, "sku": the_id,
-    }
+    desc = (f"{name} بسعر {money(price)} {c['cur']} عند {c['merchant']}." if has_price
+            else f"{name} عند {c['merchant']}. السعر الحالي على صفحة المتجر.")
+    ld = {"@context": "https://schema.org", "@type": "Product", "name": name, "image": [img],
+          "description": desc, "sku": sku}
     if has_price:
-        ld["offers"] = {
-            "@type": "Offer", "url": url, "price": money(price),
-            "priceCurrency": "EGP" if cc == "eg" else "AED",
-            "seller": {"@type": "Organization", "name": c["merchant"]},
-        }
-    extra = ('<script type="application/ld+json">' +
-             json.dumps(ld, ensure_ascii=False) + "</script>")
-    big = img + ("&width=600" if "?" in img else "?width=600")
-    page_title = (f"{name} | رِبح" if multi
-                  else f"{name} — {money(price)} {c['cur']} | رِبح")
-    out = head(page_title, desc, url, big, extra, og_type="product", cc=cc, rp=rp)
-    rel = ""
-    if cat_items and len(cat_items) > 3:
-        band = [x for x in cat_items
-                if x[3] != href and 0.55 * price <= x[1] <= 1.9 * price]
-        near = sorted(band, key=lambda x: (0 if (x[2] and x[2] > x[1]) else 1, abs(x[1] - price)))[:6]
-        if len(near) < 6:
-            extra = sorted((x for x in cat_items if x[3] != href and x not in near),
-                           key=lambda x: abs(x[1] - price))
-            near += extra[:6 - len(near)]
-        if near:
-            cards = "".join(
-                f'<a href="{rp}p/{cc}/{pid(x[3])}/">'
-                f'<img src="{esc(x[4] + ("&width=400" if "?" in x[4] else "?width=400"))}" '
-                f'alt="{esc(x[0])}" loading="lazy">{esc(short_title(x[0]))}<b>'
-                + (f'{money(x[1])} {c["cur"]}' if shows_price(pid(x[3])) else 'السعر عند المتجر')
-                + '</b></a>'
-                for x in near)
-            rel = (f'<h2 class="rel-h">حاجات تانية من {esc(cat)}</h2>'
-                   f'<p class="rel-p">أقرب {len(near)} منتج لسعره في نفس القسم، وكل واحد بيفتح على صفحته هنا.</p>'
-                   f'<div class="grid">{cards}</div>')
-    by_price = sorted([x for x in (cat_items or []) if x[1] and shows_price(pid(x[3]))], key=lambda x: x[1])
-    me = the_id
-    rank = next((i + 1 for i, x in enumerate(by_price) if pid(x[3]) == me), None)
-    cheap_rows = []
-    for x in [y for y in by_price if shows_price(pid(y[3]))][:5]:
-        o = round((1 - x[1] / x[2]) * 100) if (x[2] and x[2] > x[1] and shows_discount(pid(x[3]))) else 0
-        on = ' class="on"' if pid(x[3]) == me else ''
-        cheap_rows.append(
-            f'<li{on}><a href="{rp}p/{cc}/{pid(x[3])}/">{esc(short_title(x[0], 7))}</a>'
-            f'<b>{money(x[1])} {c["cur"]}</b>'
-            + (f'<span class="off">خصم {o}%</span>' if o >= 5 else '') + '</li>')
-    ORD = {1: "أرخص واحد", 2: "تاني أرخص", 3: "تالت أرخص", 4: "رابع أرخص", 5: "خامس أرخص"}
-    pos = ("" if multi else f'<p class="cheap-pos">المنتج ده {ORD[rank]} في قسم «{esc(cat)}» في كتالوج رِبح، '
-           f'من إجمالي {len(by_price)} منتج في القسم.</p>') if rank in ORD else ""
-    cheap = (f'<section class="cheap"><h2 class="rel-h">أرخص في القسم</h2>'
-             f'<p class="rel-p">أرخص {len(cheap_rows)} في قسم «{esc(cat)}» في كتالوج رِبح، من الأسعار اللي أكدناها من المتجر في آخر ٣ أيام.</p>'
-             f'<ol class="cheaplist">{"".join(cheap_rows)}</ol>{pos}'
-             f'<p class="note">الترتيب على أسعار كتالوجنا بس، مش على السوق كله.</p></section>')
-    share_text = f"{name}\n{money(price)} {c['cur']}\n{url}" if has_price else f"{name}\n{url}"
-    share_href = "https://wa.me/?text=" + quote(share_text, safe="")
+        ld["offers"] = {"@type": "Offer", "url": url, "price": money(price).replace(",", ""),
+                        "priceCurrency": "EGP" if cc == "eg" else "AED",
+                        "seller": {"@type": "Organization", "name": c["merchant"]}}
+    extra = '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace('<', '\\u003c') + '</script>'
+    large, small = image_variant(img, 640), image_variant(img, 320)
+    words = name.split()
+    display = name if len(words) <= 15 else ' '.join(words[:15]).rstrip(' ،.(-') + '…'
+    details = (f'<details class="full-title"><summary>اسم المنتج بالكامل</summary><p dir="auto">{esc(name)}</p></details>'
+               if display != name else '')
+    public_price = f"{money(price)} {c['cur']}" if has_price else ""
+    title = f"{name} · {public_price} | رِبح" if has_price else f"{name} | رِبح"
+    out = head(title, desc, url, large, extra, og_type="product", cc=cc, rp=rp, active=cat_slug)
+    related = [x for x in (cat_items or []) if x[3] != href]
+    if has_price:
+        related.sort(key=lambda x: (not shows_price(pid(x[3])),
+                                    abs(x[1] - price) if shows_price(pid(x[3])) else 0))
+    rel = (f'<section class="related"><div class="sec-head"><h2>منتجات من نفس القسم</h2>'
+           f'<a href="{cat_url}">شوف القسم {icon("arrow")}</a></div>'
+           f'<div class="grid">{"".join(card_html(x, cc, rp) for x in related[:6])}</div></section>') if related else ''
+    share_text = "\n".join(filter(None, (name, public_price, url)))
+    share = "https://wa.me/?text=" + quote(share_text, safe="")
+    report = rp + 'contact/?about=' + quote(name)
+    if has_price:
+        old_html = f' <s><bdi>{money(old)}</bdi></s>' if has_disc else ''
+        off = round((1 - price / old) * 100) if has_disc else 0
+        badge = f'<span class="tag sale">خصم <bdi>{off}%</bdi></span>' if off >= 5 else ''
+        price_html = (f'<div class="purchase-value"><p class="priceline"><bdi>{money(price)}</bdi> '
+                      f'<small>{c["cur"]}</small>{old_html}</p>{badge}</div>'
+                      f'<p class="state">آخر تحقق من السعر: {vdate}</p>')
+    else:
+        why = ('السعر ممكن يختلف حسب البائع. راجع السعر النهائي على صفحة نون.' if sku in MULTI
+               else 'السعر مش متأكد منه دلوقتي. شوف السعر الحالي على صفحة نون.')
+        price_html = f'<p class="priceline price-store">السعر عند المتجر</p><p class="state">{why}</p>'
     hit_js = ('<script>(function(){var H="%sapi/hit?id=%s&cc=%s";'
               'function s(t){try{navigator.sendBeacon?navigator.sendBeacon(H+"&t="+t):fetch(H+"&t="+t,{keepalive:true})}catch(e){}}'
               's("v");document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a.buy"):null;if(a)s("c");},true);})();</script>'
-              % (rp, pid(href), cc))
-    if multi:
-        price_html = ('<p class="priceline multiseller">السعر بيختلف حسب البائع عند المتجر</p>'
-                      '<p class="note" style="margin-top:0">المنتج ده عليه أكتر من بائع على '
-                      + esc(c["merchant"]) +
-                      ' بأسعار مختلفة، فمفيش سعر واحد ينفع نكتبه هنا. السعر اللي بتشوفه على صفحة '
-                      'المتجر هو اللي بتدفعه.</p>')
-    elif tier == 3:
-        price_html = ('<p class="priceline multiseller">السعر عند المتجر</p>'
-                      '<p class="note" style="margin-top:0">آخر مرة قرينا سعر المنتج ده من المتجر كانت يوم '
-                      + vdate + '، ومن ساعتها مأكدناش إنه لسه زي ما هو، فمش بنكتب رقم ممكن يكون قديم. '
-                      'السعر اللي بتشوفه على صفحة المتجر هو اللي بتدفعه.</p>')
-    else:
-        old_html = (' <span class="waslbl">قبل الخصم</span> <s>' + money(old) + '</s>') if (old and old > price and has_disc) else ''
-        price_html = ('<p class="priceline">' + money(price) +
-                      ' <span style="font-size:15px;color:#6C736B">' + c["cur"] + '</span>' + old_html + '</p>')
-    if has_price:
-        note_src = ("السعر والصورة اللي قريناهم من " + esc(c["merchant"]) + " يوم " + vdate + "،")
-    else:
-        note_src = ("الصورة من " + esc(c["merchant"]) + "، ومفيش سعر مكتوب هنا لأننا مأكدناش سعر "
-                    "المنتج ده من المتجر قريب،")
-    if has_price:
-        state_line = ('<p class="state">آخر تحقق من السعر: ' + vdate + prev_note + ' · <a href="' + rp +
-                      'contact/?about=' + quote(name) + '">الإبلاغ عن سعر غير صحيح</a></p>')
-    else:
-        state_line = ('<p class="state"><a href="' + rp + 'contact/?about=' + quote(name) +
-                      '">الإبلاغ عن سعر غير صحيح</a></p>')
-    out += f"""<div class="single">
-<p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> ← <a href="{cat_url}">{esc(cat)}</a></p>
-<h1>{esc(name)}</h1>
-<img class="hero" src="{esc(big)}" alt="{esc(name)}" width="420" height="420" loading="eager">
-{price_html}
-<p class="specs">{esc(c['merchant'])} · {esc(cat)}</p>
-{state_line}
-<a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={pid(href)}&amp;cc={cc}">اشترِ من {esc(c['merchant'])} ↗</a>
+              % (rp, sku, cc))
+    out += f'''<div class="wrap product-shell">
+<p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> <span aria-hidden="true">‹</span> <a href="{cat_url}">{esc(cat)}</a> <span aria-hidden="true">‹</span> <span>تفاصيل المنتج</span></p>
+<article class="product-main">
+  <div class="product-heading"><p class="eyebrow">{esc(c['merchant'])} <span aria-hidden="true">·</span> {esc(cat)}</p><h1 dir="auto">{esc(display)}</h1></div>
+  <figure class="product-picture"><img src="{esc(small)}" srcset="{esc(small)} 320w, {esc(large)} 640w" sizes="(max-width: 700px) calc(100vw - 48px), 480px" alt="{esc(name)}" width="600" height="600" fetchpriority="high"></figure>
+  <div class="product-details">
+    <div class="purchase">
+      <p class="eyebrow">عند {esc(c['merchant'])}</p>
+      {price_html}
+      <a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={sku}&amp;cc={cc}">شوف المنتج على نون {icon('external')}</a>
+      <p class="aff">لينك أفلييت، من غير زيادة في السعر عليك</p>
+    </div>
+    <p class="shop-note">{icon('check')} <span>الشراء والدفع والشحن عند نون. السعر النهائي هو اللي على صفحة المتجر.</span></p>
+    <div class="product-actions"><a class="share" href="{share}" target="_blank" rel="nofollow noopener">شارك على واتساب</a><a href="{report}">بلّغ عن مشكلة</a></div>
+    <p class="tg"><a href="https://t.me/ribh_market" target="_blank" rel="noopener">تابع عروض رِبح على تيليجرام {icon('arrow')}</a></p>
+    {details}
+  </div>
+</article>
 {hit_js}
-<p class="aff">لينك أفلييت</p>
-<a class="share" href="{share_href}" target="_blank" rel="nofollow noopener">شارك على واتساب</a>
-<p class="tg">لو عايز تشوف عروض تانية بنلاقيها كل يوم، <a href="https://t.me/ribh_market" target="_blank" rel="noopener">القناة هنا على تيليجرام</a>.</p>
 {rel}
-{cheap}
-<p class="note">{note_src} والسعر المعتمد هو اللي على صفحة المتجر وقت الشراء. الشراء والدفع والشحن كلهم عند المتجر، ورِبح مش بياخد منك أي زيادة. لو اللينك مش فاتح، دوّر على اسم المنتج عند المتجر.</p>
-</div>"""
-    out += FOOT.replace("{rp}", rp)
-    return out, url
-
-
-def card_price(x, c):
-    """A card may only state a price we actually read recently, from a single seller."""
-    if not shows_price(pid(x[3])):
-        return "السعر عند المتجر"
-    return money(x[1]) + " " + c["cur"]
-
-
-def card_disc(x):
-    """The discount badge, only for a price read in the last three days."""
-    return shows_discount(pid(x[3]))
+</div>'''
+    return out + FOOT.replace("{rp}", rp), url
 
 
 def category_page(cc, cat, items, n_all):
@@ -387,82 +404,69 @@ def category_page(cc, cat, items, n_all):
     slug = SLUG.get(cat, "all")
     url = f"{BASE}/c/{cc}/{slug}/"
     other = COUNTRY[cc]["other"]
-    hreflang = f'<link rel="alternate" hreflang="ar-{("EG" if cc=="eg" else "AE")}" href="{url}">'
+    hreflang = f'<link rel="alternate" hreflang="ar-{cc.upper()}" href="{url}">'
     if HAVE.get(other) and cat in HAVE[other]:
-        hreflang += f'\n<link rel="alternate" hreflang="ar-{("EG" if other=="eg" else "AE")}" href="{BASE}/c/{other}/{slug}/">'
+        hreflang += f'\n<link rel="alternate" hreflang="ar-{other.upper()}" href="{BASE}/c/{other}/{slug}/">'
         hreflang += f'\n<link rel="alternate" hreflang="x-default" href="{BASE}/c/eg/{slug}/">'
-    title = f"أرخص {cat} في {c['name']} — أسعار المتجر | رِبح"
-    desc = f"{n_all} منتج في قسم {cat} من {c['merchant']}، مرتّبين من الأرخص، بسعر المتجر ولينك مباشر على صفحة كل منتج."
-    words = KEYWORDS.get(cat, [])
-    bad = EXCLUDE.get(cat, [])
-    def score(x):
-        t = x[0].lower()
-        if bad and any(w in t for w in bad):
-            return 2
-        return 0 if (words and any(w in t for w in words)) else 1
-    cheap = sorted(items, key=lambda x: (score(x), x[1]))[:24]
-    maxp = max(x[1] for x in items) if items else 0
-    cards = "".join(
-        f'<a href="{rp}p/{cc}/{pid(x[3])}/"><img src="{esc(x[4])}" alt="{esc(x[0])}" loading="lazy">'
-        f'{esc(short_title(x[0]))}<b>{card_price(x, c)}</b></a>' for x in cheap)
-    out = head(title, desc, url, cheap[0][4] if cheap else "", hreflang, cc=cc, rp=rp)
-    out += f"""<div class="single">
-<p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> ← {esc(cat)}</p>
-<h1>أرخص {esc(cat)} في {esc(c['name'])}</h1>
-<p class="lead">في {n_all} منتج في قسم {esc(cat)} عند {esc(c['merchant'])}، والأسعار بتبدأ من {money(cheap[0][1])} {c['cur']} وتوصل لـ {money(maxp)} {c['cur']}. اللي تحت ده أرخص {len(cheap)} منهم، مرتّبين من الأرخص للأغلى، وكل واحد بيفتح على صفحته عند المتجر.</p>
-<p class="lead">السعر اللي بتدفعه هو سعر المتجر نفسه — رِبح مش بيضيف جنيه. وكل منتج مكتوب عليه المتجر اللي هتشتري منه، والعمولة اللي المتجر بيدفعها لرِبح من عنده.</p>"""
-    out += FILTER_HTML
-    out += f'<div class="grid" id="cgrid">{cards}</div>'
-    out += FILTER_JS
-    out += f"""<p class="note">لو الفلتر مش شغال عندك، اللي فوق دي أرخص {len(cheap)} منتج في القسم من غير فلترة.</p>
-<p class="note">كل سعر هنا مكتوب جنبه آخر يوم اتأكدنا منه من المتجر، والمنتجات اللي مأكدناش سعرها قريب مكتوب عليها «السعر عند المتجر» بدل رقم. السعر المعتمد هو اللي على صفحة المتجر وقت الشراء.</p>
-</div>"""
-    out = (out.replace("__BASE__", f"{rp}data/{cc}/cat/{slug}/")
-              .replace("__PAGES__", str(max(1, -(-len(items) // 192))))
-              .replace("__PAGEBASE__", f"{rp}p/{cc}/")
-              .replace("__CUR__", c["cur"]))
-    out += FOOT.replace("{rp}", rp)
-    return out, url
+    visible = sorted(items, key=lambda p: (not shows_price(pid(p[3])), p[1] if shows_price(pid(p[3])) else 0))[:24]
+    title = f"{cat} في {c['name']} | رِبح"
+    desc = f"اتفرّج على منتجات {cat} من {c['merchant']}. الشراء عند المتجر نفسه."
+    cards = ''.join(card_html(p, cc, rp) for p in visible)
+    out = head(title, desc, url, visible[0][4] if visible else '', hreflang, cc=cc, rp=rp, active=slug)
+    pages = max(1, -(-n_all // 192))
+    out += f'''<div class="wrap browse-shell" data-catalog="category" data-base="{rp}data/{cc}/cat/{slug}/" data-page-base="{rp}p/{cc}/" data-cc="{cc}" data-pages="{pages}" data-total="{n_all}">
+<p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> <span aria-hidden="true">‹</span> {esc(cat)}</p>
+<div class="page-heading">
+  <p class="eyebrow">تسوّق حسب القسم</p>
+  <h1>{esc(cat)}</h1>
+  <p>منتجات من {esc(c['merchant'])}. لو السعر مش متأكدين منه، هتلاقيه عند المتجر.</p>
+</div>
+<section id="all-sec" aria-label="منتجات القسم">
+<div class="catalog-tools"><p id="count" role="status"><bdi>{n_all:,}</bdi> منتج في القسم</p>
+  <div class="catalog-controls" hidden>
+    <details class="filters"><summary>فلترة السعر</summary>
+      <div class="filter-body"><div class="frow"><label>من<input id="fmin" type="number" inputmode="numeric" min="0" placeholder="أي سعر"></label>
+      <label>إلى<input id="fmax" type="number" inputmode="numeric" min="0" placeholder="أي سعر"></label></div>
+      <label class="market-label">أقل خصم<select id="fdisc"><option value="0">أي خصم</option><option value="10">10%+</option><option value="25">25%+</option><option value="50">50%+</option></select></label></div>
+    </details>
+    <label class="sort-label"><span>الترتيب</span><select id="sort" aria-label="ترتيب المنتجات"><option value="d">ترتيب القسم</option><option value="cheap">الأرخص الأول</option><option value="rich">الأغلى الأول</option><option value="disc">أكبر خصم</option></select></label>
+  </div>
+</div>
+<div class="grid" id="grid">{cards}</div>
+<div class="more-wrap" hidden><button class="more" id="more" type="button">شوف منتجات أكتر {icon('arrow')}</button></div>
+</section>
+</div><script src="{rp}assets/app.js" defer></script>'''
+    return out + FOOT.replace("{rp}", rp), url
+
+
+def deals_page(cc, prods, n_top=48, best=False):
+    c = COUNTRY[cc]
+    rp = "../" if best else "../../"
+    url = f"{BASE}/best/" if best else f"{BASE}/deals/{cc}/"
+    top = [p for p in prods if p[1] and p[2] and p[2] > p[1] and shows_discount(pid(p[3]))]
+    top.sort(key=(lambda p: p[2] - p[1]) if best else (lambda p: 1 - p[1] / p[2]), reverse=True)
+    top = top[:n_top]
+    label = 'أفضل العروض' if best else 'أكبر الخصومات'
+    by = 'بقيمة التوفير' if best else 'بنسبة الخصم'
+    title = f"{label} في {c['name']} | رِبح"
+    desc = f"خصومات اتأكدنا منها عند {c['merchant']} في آخر ٣ أيام. العروض مرتّبة {by}."
+    alt = '' if best else '\n'.join(
+        f'<link rel="alternate" hreflang="{lang}" href="{BASE}/deals/{key}/">'
+        for lang, key in (("ar-EG", "eg"), ("ar-AE", "ae"), ("x-default", "eg")))
+    out = head(title, desc, url, top[0][4] if top else '', alt, cc=cc, rp=rp, active='best' if best else 'deals')
+    cards = (f'<div class="grid">{"".join(card_html(p, cc, rp) for p in top)}</div>' if top else
+             f'<div class="empty"><h2>مفيش خصومات اتأكدنا منها دلوقتي</h2><p>الصفحة دي بتعرض بس الخصومات اللي اتأكدنا منها في آخر ٣ أيام.</p><a href="{rp}{c["path"]}">اتفرّج على كل المنتجات {icon("arrow")}</a></div>')
+    out += f'''<div class="wrap browse-shell">
+<p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> <span aria-hidden="true">‹</span> {label}</p>
+<div class="page-heading"><p class="eyebrow">عروض {esc(c['merchant'])}</p><h1>{label}</h1><p>خصومات اتأكدنا منها في آخر ٣ أيام، مرتّبة {by}. السعر النهائي عند المتجر.</p></div>
+<div class="catalog-tools"><p><bdi>{len(top):,}</bdi> عرض ظاهر</p></div>
+{cards}
+</div>'''
+    return out + FOOT.replace("{rp}", rp), url
 
 
 HAVE = {}
-# products whose listing carries more than one seller at different prices:
-# the page must not state a single price for these
 MULTI = set()
-
-
-def deals_page(cc, prods, n_top=48):
-    c = COUNTRY[cc]
-    rp = "../../"
-    url = f"{BASE}/deals/{cc}/"
-    other = COUNTRY[cc]["other"]
-    top = [p for p in prods if p[2] and p[2] > p[1] and shows_discount(pid(p[3]))]
-    top.sort(key=lambda p: (1 - p[1] / p[2]), reverse=True)
-    top = top[:n_top]
-    hreflang = f'<link rel="alternate" hreflang="ar-{("EG" if cc=="eg" else "AE")}" href="{url}">'
-    hreflang += f'\n<link rel="alternate" hreflang="ar-{("EG" if other=="eg" else "AE")}" href="{BASE}/deals/{other}/">'
-    hreflang += f'\n<link rel="alternate" hreflang="x-default" href="{BASE}/deals/eg/">'
-    title = f"أكبر الخصومات في {c['name']} — أسعار المتجر | رِبح"
-    desc = (f"{len(top)} منتج عليهم أكبر خصم عند {c['merchant']} في الكتالوج، بالسعر القديم والجديد "
-            f"زي ما المتجر نفسه معلنهم.")
-    cards = "".join(
-        f'<a href="{rp}p/{cc}/{pid(p[3])}/"><img src="{esc(p[4] + ("&width=400" if "?" in p[4] else "?width=400"))}" '
-        f'alt="{esc(p[0])}" loading="lazy">{esc(short_title(p[0]))}'
-        f'<b>{money(p[1])} {c["cur"]} <s style="font-size:11px;color:#6C736B">{money(p[2])}</s></b></a>'
-        for p in top)
-    out = head(title, desc, url, top[0][4] if top else "", hreflang, cc=cc, rp=rp)
-    out += f"""<div class="single">
-<p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> ← الخصومات</p>
-<h1>أكبر الخصومات في {esc(c['name'])}</h1>
-<p class="lead">دي أعلى {len(top)} خصم في الكتالوج، مرتّبين من أكبر نسبة خصم لأصغرها. الخصم هنا مش
-حساب من عندنا: ده السعر القديم والسعر الحالي اللي المتجر نفسه معلنهم على المنتج، والنسبة بينهم.</p>
-<p class="lead">السعر اللي بتدفعه هو السعر الحالي عند المتجر. الخصم ممكن يخلص في أي وقت، وسعر المتجر
-هو المعتمد. كل منتج بيفتح على صفحته عند المتجر.</p>
-<div class="grid">{cards}</div>
-<p class="note">دي أعلى الخصومات اللي اتأكدنا منها من المتجر في آخر ٣ أيام. رِبح مش بيبيع ومش بيشحن، ومش بيضيف أي مبلغ على سعر المتجر.</p>
-</div>"""
-    out += FOOT.replace("{rp}", rp)
-    return out, url
 
 
 TRUST = [
@@ -515,7 +519,7 @@ TRUST = [
   var about=new URLSearchParams(location.search).get('about');
   if(about){
     var ta=f.querySelector('textarea[name="message"]');
-    if(ta && !ta.value) ta.value='سعر غير صحيح على صفحة: '+about+'\nاللينك: '+location.origin+'\nالسعر اللي شايفه على المتجر: ';
+    if(ta && !ta.value) ta.value='سعر غير صحيح على صفحة: '+about+'\\nاللينك: '+location.origin+'\\nالسعر اللي شايفه على المتجر: ';
   }
   f.addEventListener('submit', function(e){
     e.preventDefault();
@@ -550,64 +554,8 @@ def trust_page(slug, title, desc, body):
     return out, url
 
 
-def best_page(cc, prods, ratings, n_top=100):
-    prods = [p for p in prods if shows_discount(pid(p[3]))]
-    c = COUNTRY[cc]
-    rp = "../"
-    url = f"{BASE}/best/"
-    rows = []
-    for p in prods:
-        r = ratings.get(pid(p[3]))
-        if not r:
-            continue
-        off = (1 - p[1] / p[2]) if p[2] and p[2] > p[1] else 0.0
-        rows.append((r["r"], r["n"], off, p, r.get("at", UPDATED)))
-    rows.sort(key=lambda t: (-t[0], -t[1], -t[2]))
-    rows = rows[:n_top]
-    if not rows:
-        fb = sorted((p for p in prods if p[2] and p[2] > p[1]),
-                    key=lambda p: (1 - p[1] / p[2]), reverse=True)[:n_top]
-        rows = [(0.0, 0, (1 - p[1] / p[2]) if p[2] else 0.0, p, UPDATED) for p in fb]
-        if not rows:
-            return None, None
-    parts = []
-    for r_, n_, off_, p, at in rows:
-        img = p[4] + ("&width=400" if "?" in p[4] else "?width=400")
-        rate = f'<span class="rate">★ {r_:.1f} · {n_:,} تقييم</span>' if r_ else ''
-        old_price = f' <s>{money(p[2])}</s>' if p[2] and p[2] > p[1] else ''
-        parts.append(
-            f'<a href="{rp}p/{cc}/{pid(p[3])}/">'
-            f'<img src="{esc(img)}" alt="{esc(p[0])}" loading="lazy">'
-            f'{rate}{esc(short_title(p[0]))}<b>{money(p[1])} {c["cur"]}{old_price}</b></a>')
-    cards = "".join(parts)
-    title = f"أفضل العروض في {c['name']} — أكبر فرق سعر | رِبح"
-    has_ratings = any(t[0] for t in rows)
-    desc = ((f"{len(rows)} منتج مختار من كتالوج {c['merchant']}، مرتّبين بتقييم المتجر نفسه وعدد مراجعاته، "
-             f"ومعاهم الخصم اللي على صفحته.") if has_ratings else
-            (f"{len(rows)} منتج من كتالوج {c['merchant']} عليهم أكبر فرق بين السعر القديم والسعر الحالي، "
-             f"مرتّبين على الفرق في السعر."))
-    if has_ratings:
-        lead_html = (f'<p class="lead">دي مش قايمة خصومات. دي {len(rows)} منتج مرتّبين بتقييم المتجر نفسه وعدد '
-                     f'المراجعات اللي وراه، وبعدهم بنسبة الخصم. التقييم والمراجعات من {esc(c["merchant"])} نفسها، '
-                     f'والسعر مقروء من المتجر وأكدناه في آخر ٣ أيام.</p>'
-                     f'<p class="lead">الترتيب: التقييم الأول، وبعده عدد المراجعات، وبعده الخصم. يعني 4.5 من 3,000 واحد بيسبق 4.9 من 12.</p>')
-    else:
-        lead_html = (f'<p class="lead">دي {len(rows)} منتج من كتالوج {esc(c["merchant"])} عليهم أكبر فرق بين السعر '
-                     f'القديم والسعر الحالي اللي المتجر نفسه معلنهم — يعني الخصم اللي المتجر بيقوله، مش تقدير من عندنا.</p>'
-                     f'<p class="lead">مفيش تقييمات على الصفحة: كتالوج المتجر مش بيوصلنا بتقييمات، ومش بنعرض رقم مش مقروء. '
-                     f'الترتيب هنا على الفرق في السعر، وأول ما يبقى عندنا تقييم حقيقي مقروء هنرتّب بيه.</p>')
-    note = ((f"التقييمات مقروءة من صفحة كل منتج عند {esc(c['merchant'])}، وممكن تتغير. السعر المعتمد هو اللي على صفحة المتجر وقت الشراء.") if has_ratings else
-            ("السعر والسعر القديم مقروءين من صفحة كل منتج عند المتجر وأكدناهم في آخر ٣ أيام. المنتج اللي عدّت عليه ٣ أيام من غير تأكيد بيخرج من الصفحة دي، والسعر المعتمد هو اللي على صفحة المتجر وقت الشراء."))
-    out = head(title, desc, url, rows[0][3][4], "", cc=cc, rp=rp)
-    out += f"""<div class="single">
-<p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> ← أفضل العروض</p>
-<h1>أفضل العروض في {esc(c['name'])}</h1>
-{lead_html}
-<div class="grid">{cards}</div>
-<p class="note">{note}</p>
-</div>"""
-    out += FOOT.replace("{rp}", rp)
-    return out, url
+def best_page(cc, prods, n_top=100):
+    return deals_page(cc, prods, n_top=n_top, best=True)
 
 
 def main():
@@ -653,22 +601,13 @@ def main():
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(body, "utf-8")
             urls.append(url)
-    ratings = {}
-    if (DATA / "ratings.json").exists():
-        try:
-            ratings = json.loads((DATA / "ratings.json").read_text("utf-8"))
-        except Exception:
-            ratings = {}
-    eg_prods = []
     if (DATA / "eg.json").exists():
         eg_prods = json.loads((DATA / "eg.json").read_text("utf-8"))["products"]
-    bhtml, burl = best_page("eg", eg_prods, ratings)
-    if bhtml:
+        bhtml, burl = best_page("eg", eg_prods)
         outd = ROOT / "best" / "index.html"
         outd.parent.mkdir(parents=True, exist_ok=True)
         outd.write_text(bhtml, "utf-8")
         urls.append(burl)
-        print("best page:", sum(1 for p in eg_prods if pid(p[3]) in ratings), "rated products available")
     for slug, title, desc, body in TRUST:
         body_html, turl = trust_page(slug, title, desc, body)
         outd = ROOT / slug / "index.html"
