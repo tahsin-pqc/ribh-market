@@ -193,7 +193,7 @@ def product_page(cc, p, cat_items=None, prev=None):
     name, price, old, img = p[0], p[1], p[2], p[4]
     multi = the_id in MULTI
     prev_note = ""
-    if prev and the_id in prev and abs(prev[the_id] - price) > 0.01:
+    if prev and not multi and the_id in prev and abs(prev[the_id] - price) > 0.01:
         prev_note = f" · السعر اتغير من {money(prev[the_id])} {c['cur']} لـ {money(price)} {c['cur']}"
     url = f"{BASE}/p/{cc}/{the_id}/"
     cat_slug = SLUG.get(cat, "all")
