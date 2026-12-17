@@ -1,245 +1,486 @@
-/* Progressive enhancement for the server-rendered catalogue. */
+/* Progressive enhancement for the server-rendered catalogue.
+   One script for four surfaces: the catalogue (home + category), the product
+   page, the saved list, and the header badge that all of them share. */
 (() => {
   'use strict';
-  const catalog = document.querySelector('[data-catalog]');
-  if (!catalog) return;
-  const get = id => document.getElementById(id);
-  const { catalog: kind, base, pageBase, cc, pages, total } = catalog.dataset;
-  const grid = get('grid'), more = get('more'), count = get('count'), sort = get('sort');
-  const category = kind === 'category', form = get('market-search'), input = get('q'), section = get('all-sec');
-  const money = cc === 'eg' ? 'ج.م' : 'د.إ', merchant = cc === 'eg' ? 'نون مصر' : 'نون الإمارات';
-  const fmt = new Intl.NumberFormat('en-US', {maximumFractionDigits: 2});
-  const month = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
-  const date = iso => {
-    const m = typeof iso === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-    return (m && month[+m[2]-1]) ? `آخر تحقق: ${+m[3]} ${month[+m[2]-1]} ${m[1]}` : 'السعر عند آخر تحقق';
-  };
-  const fmtNum = n => fmt.format(n);
-  const h = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const discount = r => r[2] > 0 && r[3] > r[2] ? (1 - r[2] / r[3]) * 100 : 0;
-  const cache = new Map();
-  let epoch = 0, busy = false, query = '', page = 0, buffer = [], searchIndex = [], matched = 0;
-  let categoryRows, meta, filtered = false, mode = 'd', serverHTML = grid.innerHTML;
-  let seen = new Set();
-  const PAGE_SIZE = 24;
-  const min = get('fmin'), max = get('fmax'), off = get('fdisc');
-  const allowedModes = ['d', 'cheap', 'rich', 'disc'];
 
-  function read(url) {
-    if (!cache.has(url)) {
-      cache.set(url, fetch(url).then(r => {
-        if (!r.ok) throw new Error('Catalogue unavailable');
-        return r.json();
-      }).catch(err => { cache.delete(url); throw err; }));
-    }
-    return cache.get(url);
+  const HEART = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.35-7-9.5A3.9 3.9 0 0 1 12 7.6 3.9 3.9 0 0 1 19 10.5c0 5.15-7 9.5-7 9.5Z"/></svg>';
+  const SAVED_KEY = 'ribh:saved:v1';
+  const SEEN_KEY = 'ribh:seen:v1';
+  const MAX_SAVED = 200, MAX_SEEN = 12;
+
+  const h = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const store = {
+    get(key, fallback) {
+      try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }
+      catch (_) { return fallback; }
+    },
+    set(key, value) {
+      try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+      catch (_) { return false; }
+    },
+    drop(key) { try { localStorage.removeItem(key); } catch (_) {} }
+  };
+  const norm = s => String(s).toLowerCase()
+    .replace(/[\u064b-\u065f\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\w\u0600-\u06ff\s]/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  const month = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  const day = iso => {
+    const m = typeof iso === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+    return (m && month[+m[2] - 1]) ? `${+m[3]} ${month[+m[2] - 1]}` : '';
+  };
+  const currency = cc => cc === 'eg' ? 'ج.م' : 'د.إ';
+  const merchantOf = cc => cc === 'eg' ? 'نون مصر' : 'نون الإمارات';
+  const fmt = new Intl.NumberFormat('en-US', {maximumFractionDigits: 2});
+  const fmtNum = n => fmt.format(n);
+  const discount = r => r[3] > 0 && r[2] > 0 && r[3] > r[2] ? (1 - r[2] / r[3]) * 100 : 0;
+
+  /* ---------- saved list, shared by every surface ---------- */
+  const readSaved = () => {
+    const list = store.get(SAVED_KEY, []);
+    return Array.isArray(list) ? list.filter(x => x && x.sku) : [];
+  };
+  const isSaved = sku => readSaved().some(x => x.sku === sku);
+  function paintBadge() {
+    const n = readSaved().length;
+    document.querySelectorAll('[data-saved-count]').forEach(el => {
+      el.textContent = n > 99 ? '99+' : String(n);
+      el.hidden = !n;
+    });
   }
-  function price(value, old = 0) {
-    return value > 0 ? `<span class="price"><bdi>${fmtNum(value)}</bdi> <small>${money}</small></span>${old > value ? `<s class="old"><bdi>${fmtNum(old)}</bdi></s>` : ''}` : '<span class="price price-store">السعر عند المتجر</span>';
+  function paintPressed(root) {
+    (root || document).querySelectorAll('.card[data-sku]').forEach(card => {
+      const button = card.querySelector('.save');
+      if (!button) return;
+      const on = isSaved(card.dataset.sku);
+      button.setAttribute('aria-pressed', String(on));
+      button.classList.toggle('on', on);
+      button.setAttribute('aria-label', on ? 'شيل من المحفوظات' : 'حفظ المنتج');
+    });
   }
+  function itemFromCard(card) {
+    const link = card.querySelector('.card-hit') || card.querySelector('a[href]');
+    const img = card.querySelector('.thumb img');
+    const title = card.querySelector('.title');
+    return {
+      sku: card.dataset.sku,
+      t: title ? title.textContent.trim() : '',
+      p: Number(card.dataset.price) || 0,
+      i: img ? img.getAttribute('src') : '',
+      c: card.dataset.cat || '',
+      href: link ? link.getAttribute('href') : '',
+      cc: (card.closest('[data-cc]') || {}).dataset ? card.closest('[data-cc]').dataset.cc : 'eg',
+      at: Date.now()
+    };
+  }
+  function toggleSave(card) {
+    const sku = card.dataset.sku;
+    let list = readSaved();
+    if (list.some(x => x.sku === sku)) list = list.filter(x => x.sku !== sku);
+    else list.unshift(itemFromCard(card));
+    store.set(SAVED_KEY, list.slice(0, MAX_SAVED));
+    paintPressed(document);
+    paintBadge();
+    document.dispatchEvent(new CustomEvent('ribh:saved'));
+    return !list.every(x => x.sku !== sku) && list.some(x => x.sku === sku);
+  }
+  document.addEventListener('click', event => {
+    const button = event.target.closest && event.target.closest('.card .save');
+    if (!button) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const card = button.closest('.card');
+    const added = toggleSave(card);
+    const label = added ? 'اتحفظ في المحفوظات' : 'اتشال من المحفوظات';
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    if (document.body.dataset.savedPage === '1') renderSaved();
+  }, true);
+
+  /* ---------- one card, two renderers (server and client) ---------- */
   function smallImage(raw) {
     try {
       const u = new URL(raw);
-      if (u.origin !== 'https://f.nooncdn.com' || u.username || u.password) return '';
-      u.searchParams.set('width','320'); u.searchParams.set('format','webp');
+      if (u.hostname !== 'f.nooncdn.com') return raw;
+      u.searchParams.set('width', '320'); u.searchParams.set('format', 'webp');
       return u.href;
-    } catch (_) { return ''; }
+    } catch (_) { return raw; }
   }
-  function card(r) {
+  function priceHTML(value, old, cc) {
+    if (!(value > 0)) return '<span class="price price-store">السعر عند المتجر</span>';
+    const was = old > value ? `<s class="old"><bdi>${fmtNum(old)}</bdi></s>` : '';
+    return `<span class="price"><bdi>${fmtNum(value)}</bdi> <small>${currency(cc)}</small></span>${was}`;
+  }
+  function cardHTML(r, cc, pageBase) {
     const pct = Math.round(discount(r));
     const badge = pct >= 5 ? `<span class="tag sale">خصم <bdi>${pct}%</bdi></span>` : '';
-    return `<a class="card" data-sku="${h(r[0])}" href="${pageBase}${encodeURIComponent(r[0])}/">` +
+    const meta = r[2] > 0 ? `آخر تحقق ${day(r[8])}` : 'شوف السعر الحالي عند نون';
+    return `<article class="card" data-sku="${h(r[0])}" data-cat="${h(r[6])}" data-price="${r[2] || ''}">` +
+      `<button class="save" type="button" aria-pressed="false" aria-label="حفظ المنتج">${HEART}</button>` +
+      `<a class="card-hit" href="${pageBase}${encodeURIComponent(r[0])}/">` +
       `<div class="thumb"><img loading="lazy" decoding="async" src="${h(smallImage(r[5]))}" alt="" width="300" height="300">${badge}</div>` +
-      `<div class="card-body"><p class="merchant">${merchant} <span aria-hidden="true">·</span> ${h(r[6])}</p>` +
-      `<h3 class="title" dir="auto">${h(r[1])}</h3><div class="price-row">${price(r[2], r[3])}</div>` +
-      `<p class="price-meta">${r[2] > 0 ? date(r[8]) : 'شوف السعر الحالي عند نون'}</p></div></a>`;
+      `<div class="card-body"><p class="merchant">${merchantOf(cc)} <span aria-hidden="true">·</span> ${h(r[6])}</p>` +
+      `<h3 class="title" dir="auto">${h(r[1])}</h3><div class="price-row">${priceHTML(r[2], r[3], cc)}</div>` +
+      `<p class="price-meta">${meta}</p></div></a></article>`;
   }
-  function hit(r) {
-    return `<a class="res" href="${pageBase}${encodeURIComponent(r[0])}/"><div><p class="merchant">${merchant} · ${h(r[3])}</p>` +
-      `<p class="res-t" dir="auto">${h(r[1])}</p></div><div class="res-value"><div>${price(r[2])}</div>` +
-      `<p class="price-meta">${r[2] > 0 ? date(r[4]) : 'شوف السعر الحالي عند نون'}</p></div></a>`;
+  function storedCard(it) {
+    const cc = it.cc || 'eg';
+    return `<article class="card" data-sku="${h(it.sku)}" data-cat="${h(it.c || '')}" data-price="${it.p || ''}" data-cc="${cc}">` +
+      `<button class="save on" type="button" aria-pressed="true" aria-label="شيل من المحفوظات">${HEART}</button>` +
+      `<a class="card-hit" href="${h(it.href || '#')}">` +
+      `<div class="thumb"><img loading="lazy" decoding="async" src="${h(it.i || '')}" alt="" width="300" height="300"></div>` +
+      `<div class="card-body"><p class="merchant">${merchantOf(cc)}${it.c ? ' <span aria-hidden="true">·</span> ' + h(it.c) : ''}</p>` +
+      `<h3 class="title" dir="auto">${h(it.t)}</h3><div class="price-row">${priceHTML(it.p, 0, cc)}</div>` +
+      `<p class="price-meta">${it.p > 0 ? 'السعر وقت الحفظ' : 'شوف السعر الحالي عند نون'}</p></div></a></article>`;
   }
-  function norm(s) {
-    return s.toLowerCase().replace(/[\u064b-\u065f\u0670\u0640]/g, '').replace(/[أإآٱ]/g,'ا')
-      .replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[^\w\u0600-\u06ff\s]/g,' ').replace(/\s+/g,' ').trim();
-  }
-  function note(message) { grid.innerHTML = `<p class="empty">${h(message)}</p>`; }
-  function updateCount(n, label = 'منتج') { count.textContent = `${fmtNum(n)} ${label}`; }
-  function btn(show) { more.parentElement.hidden = !show; }
-  function setBusy(state) {
-    busy = state;
-    more.disabled = state;
-    grid.setAttribute('aria-busy', String(state));
-  }
-  function addRows(rows) {
-    const next = rows.filter(r => {
-      if (seen.has(r[0])) return false;
-      seen.add(r[0]);
-      return true;
-    });
-    grid.insertAdjacentHTML('beforeend', next.map(card).join(''));
-  }
-  async function appendCurrent(token) {
-    let maxPages, folder;
-    if (category) {
-      maxPages = +pages;
-    } else {
-      meta = meta || await read(`${base}meta.json`);
-      if (token !== epoch) return;
-      folder = mode === 'rich' ? 'cheap' : mode;
-      maxPages = Number(meta.pages[folder] || 0);
-    }
-    let output = [];
-    while (output.length < PAGE_SIZE && (buffer.length || page < maxPages)) {
-      if (!buffer.length) {
-        const next = page + 1;
-        const url = category ? `${base}${next}.json` : `${base}${folder}/${mode === 'rich' ? maxPages - page : next}.json`;
-        const rows = await read(url);
-        if (token !== epoch) return;
-        page = next;
-        buffer = (mode === 'rich' ? rows.slice().reverse() : rows.slice()).filter(r => !seen.has(r[0]));
+
+  /* ---------- the catalogue: home and category ---------- */
+  function initCatalogue() {
+    const catalog = document.querySelector('[data-catalog]');
+    if (!catalog) return;
+    const get = id => document.getElementById(id);
+    const { catalog: kind, base, pageBase, cc, pages, total, built } = catalog.dataset;
+    const grid = get('grid'), more = get('more'), count = get('count'), sort = get('sort');
+    const category = kind === 'category', form = get('market-search'), input = get('q'), section = get('all-sec');
+    const merchant = merchantOf(cc);
+    const cache = new Map();
+    let epoch = 0, busy = false, query = '', page = 0, buffer = [], searchIndex = [], matched = 0;
+    let categoryRows, meta, filtered = false, mode = 'd', serverHTML = grid.innerHTML;
+    let seen = new Set();
+    const PAGE_SIZE = 24;
+    const min = get('fmin'), max = get('fmax'), off = get('fdisc');
+    const allowedModes = ['d', 'cheap', 'rich', 'disc'];
+
+    function read(url) {
+      if (!cache.has(url)) {
+        cache.set(url, fetch(url).then(r => {
+          if (!r.ok) throw new Error('Catalogue unavailable');
+          return r.json();
+        }).catch(err => { cache.delete(url); throw err; }));
       }
-      output = output.concat(buffer.splice(0, PAGE_SIZE - output.length));
+      return cache.get(url);
     }
-    addRows(output);
-    btn(buffer.length > 0 || page < maxPages);
-    if (!seen.size) note('مفيش منتجات بالترتيب ده دلوقتي.');
-    if (!category && mode !== 'd') updateCount(mode === 'disc' ? meta.deals : seen.size, mode === 'disc' ? 'عرض' : 'منتج ظاهر');
-  }
-  function appendFiltered() {
-    addRows(buffer.splice(0, PAGE_SIZE));
-    btn(buffer.length > 0);
-    if (!seen.size) note('مفيش منتجات بالفلتر ده. جرّب توسّع السعر أو تقلّل الخصم.');
-  }
-  function appendSearch() {
-    const set = buffer.splice(0, PAGE_SIZE);
-    grid.insertAdjacentHTML('beforeend', set.map(hit).join(''));
-    btn(buffer.length > 0);
-  }
-  function params(p) {
-    const qs = p.toString();
-    history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
-  }
-  function reset(restore = false) {
-    const token = ++epoch;
-    page = 0; buffer = []; seen = new Set();
-    grid.classList.remove('search-results');
-    grid.innerHTML = restore ? serverHTML : '';
-    if (restore) grid.querySelectorAll('[data-sku]').forEach(el => seen.add(el.dataset.sku));
-    setBusy(false);
-    return token;
-  }
-  function failure(token, message, initial) {
-    if (token !== epoch) return;
-    if (initial) note(message);
-    count.textContent = message;
-    btn(true);
-  }
-  async function find(raw, scroll) {
-    query = raw.trim();
-    const needle = norm(query), token = reset(!needle);
-    const heading = get('catalog-title');
-    get('home-sort').hidden = Boolean(needle);
-    sort.value = mode = 'd';
-    const p = new URLSearchParams();
-    if (needle) p.set('q', query);
-    params(p);
-    if (scroll) section.scrollIntoView({block:'start'});
-    if (!needle) {
-      query = ''; heading.textContent = 'تصفّح المنتجات'; updateCount(+total); btn(seen.size < +total); return;
+    function price(value, old = 0) { return priceHTML(value, old, cc); }
+    function card(r) { return cardHTML(r, cc, pageBase); }
+    function hit(r) {
+      return `<a class="res" href="${pageBase}${encodeURIComponent(r[0])}/"><div><p class="merchant">${merchant} · ${h(r[3])}</p>` +
+        `<p class="res-t" dir="auto">${h(r[1])}</p></div><div class="res-value"><div>${price(r[2])}</div>` +
+        `<p class="price-meta">${r[2] > 0 ? 'آخر تحقق ' + day(r[4]) : 'شوف السعر الحالي عند نون'}</p></div></a>`;
     }
-    btn(false);
-    heading.textContent = 'نتائج البحث';
-    count.textContent = 'بندوّر في الكتالوج…';
-    note('بندوّر في الكتالوج…'); setBusy(true);
-    try {
-      if (!searchIndex.length) searchIndex = (await read(`${base}s.json`)).map(r => [r, norm(r[1])]);
-      if (token !== epoch) return;
-      const words = needle.split(' '), found = [];
-      searchIndex.forEach(([r, text]) => {
-        let score = text.includes(needle) ? 14 : 0;
-        for (const word of words) {
-          const where = text.indexOf(word);
-          if (where < 0) return;
-          score += where === 0 ? 8 : (text[where - 1] === ' ' ? 3 : 1);
+    function note(message, suggestions) {
+      const chips = (suggestions || []).length
+        ? `<div class="chips">${suggestions.map(w => `<button class="chip" type="button" data-try="${h(w)}">${h(w)}</button>`).join('')}</div>`
+        : '';
+      grid.innerHTML = `<div class="empty"><p>${h(message)}</p>${chips}<a href="${base.replace(/data\/.*$/, '')}">اتفرّج على كل الأقسام</a></div>`;
+      grid.classList.remove('search-results');
+    }
+    function updateCount(n, label = 'منتج') { count.textContent = `${fmtNum(n)} ${label}`; }
+    function btn(show) { more.parentElement.hidden = !show; }
+    function setBusy(state) {
+      busy = state;
+      more.disabled = state;
+      grid.setAttribute('aria-busy', String(state));
+    }
+    function addRows(rows) {
+      const next = rows.filter(r => {
+        if (seen.has(r[0])) return false;
+        seen.add(r[0]);
+        return true;
+      });
+      grid.insertAdjacentHTML('beforeend', next.map(card).join(''));
+      paintPressed(grid);
+    }
+    async function appendCurrent(token) {
+      let maxPages, folder;
+      if (category) {
+        maxPages = +pages;
+      } else {
+        meta = meta || await read(`${base}meta.json`);
+        if (token !== epoch) return;
+        folder = mode === 'rich' ? 'cheap' : mode;
+        maxPages = Number(meta.pages[folder] || 0);
+      }
+      let output = [];
+      while (output.length < PAGE_SIZE && (buffer.length || page < maxPages)) {
+        if (!buffer.length) {
+          const next = page + 1;
+          const url = category ? `${base}${next}.json` : `${base}${folder}/${mode === 'rich' ? maxPages - page : next}.json`;
+          const rows = await read(url);
+          if (token !== epoch) return;
+          page = next;
+          buffer = (mode === 'rich' ? rows.slice().reverse() : rows.slice()).filter(r => !seen.has(r[0]));
         }
-        found.push([score, r]);
-      });
-      found.sort((a,b) => b[0] - a[0]);
-      buffer = found.map(x => x[1]); matched = buffer.length;
-      updateCount(matched, 'نتيجة');
-      if (!matched) { note(`مفيش نتيجة لـ «${query}». جرّب اسم أقصر أو اسم الماركة.`); return; }
-      grid.innerHTML = ''; grid.classList.add('search-results'); appendSearch();
-    } catch (_) { failure(token, 'البحث ما فتحش. جرّب تاني.', true); }
-    finally { if (token === epoch) setBusy(false); }
-  }
-  async function apply() {
-    const chosen = allowedModes.includes(sort.value) ? sort.value : 'd';
-    mode = chosen;
-    if (!category) {
-      const token = reset(chosen === 'd');
-      if (chosen === 'd') { updateCount(+total); btn(seen.size < +total); return; }
-      btn(false); count.textContent = 'بنرتّب المنتجات…'; setBusy(true);
-      try { await appendCurrent(token); }
-      catch (_) { failure(token, 'الترتيب ما فتحش. جرّب تاني.', true); }
-      finally { if (token === epoch) setBusy(false); }
-      return;
+        output = output.concat(buffer.splice(0, PAGE_SIZE - output.length));
+      }
+      addRows(output);
+      btn(buffer.length > 0 || page < maxPages);
+      if (!seen.size) note('مفيش منتجات بالترتيب ده دلوقتي.');
+      if (!category && mode !== 'd') updateCount(mode === 'disc' ? meta.deals : seen.size, mode === 'disc' ? 'عرض' : 'منتج ظاهر');
     }
-    const low = min.value === '' ? null : Number(min.value), high = max.value === '' ? null : Number(max.value);
-    const percent = Number(off.value);
-    filtered = low !== null || high !== null || percent > 0 || mode !== 'd';
-    const token = reset(!filtered);
-    const p = new URLSearchParams();
-    if (low !== null) p.set('min', low);
-    if (high !== null) p.set('max', high);
-    if (percent) p.set('d', percent);
-    if (mode !== 'd') p.set('sort', mode);
-    params(p);
-    if (!filtered) { updateCount(+total, 'منتج في القسم'); btn(seen.size < +total); return; }
-    if (low !== null && high !== null && low > high) { updateCount(0); note('السعر من لازم يكون أقل من السعر إلى.'); btn(false); return; }
-    btn(false); count.textContent = 'بنفلتر المنتجات…'; setBusy(true);
-    try {
-      if (!categoryRows) categoryRows = (await Promise.all(Array.from({ length: +pages }, (_, i) => read(`${base}${i+1}.json`)))).flat();
+    function appendFiltered() {
+      addRows(buffer.splice(0, PAGE_SIZE));
+      btn(buffer.length > 0);
+      if (!seen.size) note('مفيش منتجات بالفلتر ده. جرّب توسّع السعر أو تقلّل الخصم.');
+    }
+    function appendSearch() {
+      const set = buffer.splice(0, PAGE_SIZE);
+      grid.insertAdjacentHTML('beforeend', set.map(hit).join(''));
+      btn(buffer.length > 0);
+    }
+    function params(p) {
+      const qs = p.toString();
+      history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+    }
+    function reset(restore = false) {
+      const token = ++epoch;
+      page = 0; buffer = []; seen = new Set();
+      grid.classList.remove('search-results');
+      grid.innerHTML = restore ? serverHTML : '';
+      if (restore) grid.querySelectorAll('[data-sku]').forEach(el => seen.add(el.dataset.sku));
+      setBusy(false);
+      return token;
+    }
+    function failure(token, message, initial) {
       if (token !== epoch) return;
-      buffer = categoryRows.filter(r => {
-        if ((low !== null || high !== null) && !(r[2] > 0)) return false;
-        if (low !== null && r[2] < low) return false;
-        if (high !== null && r[2] > high) return false;
-        return !percent || discount(r) >= percent;
-      });
-      if (mode === 'cheap' || mode === 'rich') buffer.sort((a,b) => Number(!(a[2] > 0)) - Number(!(b[2] > 0)) || (mode === 'cheap' ? a[2]-b[2] : b[2]-a[2]));
-      if (mode === 'disc') buffer.sort((a,b) => discount(b) - discount(a));
-      updateCount(buffer.length, 'منتج مطابق'); appendFiltered();
-    } catch (_) { failure(token, 'الفلتر ما فتحش. جرّب تاني.', true); }
-    finally { if (token === epoch) setBusy(false); }
+      if (initial) note(message);
+      count.textContent = message;
+      btn(true);
+    }
+    /* the whole search index is heavy, so it is fetched once per build and kept
+       for the next visit; a stale build can never be served because the key
+       carries the build date */
+    async function index() {
+      if (searchIndex.length) return searchIndex;
+      const key = `ribh:idx:${cc}:${built || 'x'}`;
+      const cached = store.get(key, null);
+      if (Array.isArray(cached) && cached.length) {
+        searchIndex = cached.map(r => [r, norm(r[1])]);
+        return searchIndex;
+      }
+      const rows = await read(`${base}s.json`);
+      searchIndex = rows.map(r => [r, norm(r[1])]);
+      store.set(key, rows);
+      return searchIndex;
+    }
+    async function suggest() {
+      const list = get('qs');
+      if (!list || list.options.length) return;
+      try {
+        const words = await read(`${base}t.json`);
+        list.innerHTML = words.map(w => `<option value="${h(w)}"></option>`).join('');
+        suggest.words = words;
+      } catch (_) { /* suggestions are a nicety */ }
+    }
+    async function find(raw, scroll) {
+      query = raw.trim();
+      const needle = norm(query), token = reset(!needle);
+      const heading = get('catalog-title');
+      const sortLabel = get('home-sort');
+      if (sortLabel) sortLabel.hidden = Boolean(needle);
+      if (sort) sort.value = mode = 'd';
+      const p = new URLSearchParams();
+      if (needle) p.set('q', query);
+      params(p);
+      if (scroll) section.scrollIntoView({block: 'start'});
+      if (!needle) {
+        query = ''; heading.textContent = 'تصفّح المنتجات'; updateCount(+total); btn(seen.size < +total); return;
+      }
+      btn(false);
+      heading.textContent = 'نتائج البحث';
+      count.textContent = 'بندوّر في الكتالوج…';
+      note('بندوّر في الكتالوج…'); setBusy(true);
+      try {
+        const rows = await index();
+        if (token !== epoch) return;
+        const words = needle.split(' '), found = [];
+        rows.forEach(([r, text]) => {
+          let score = text.includes(needle) ? 14 : 0;
+          for (const word of words) {
+            const where = text.indexOf(word);
+            if (where < 0) return;
+            score += where === 0 ? 8 : (text[where - 1] === ' ' ? 3 : 1);
+          }
+          found.push([score, r]);
+        });
+        found.sort((a, b) => b[0] - a[0]);
+        buffer = found.map(x => x[1]); matched = buffer.length;
+        updateCount(matched, 'نتيجة');
+        if (!matched) {
+          const words = (suggest.words || []).slice(0, 6);
+          note(`مفيش نتيجة لـ «${query}». جرّب اسم أقصر أو اسم الماركة.`, words);
+          return;
+        }
+        grid.innerHTML = ''; grid.classList.add('search-results'); appendSearch();
+      } catch (_) { failure(token, 'البحث ما فتحش. جرّب تاني.', true); }
+      finally { if (token === epoch) setBusy(false); }
+    }
+    async function apply() {
+      const chosen = allowedModes.includes(sort.value) ? sort.value : 'd';
+      mode = chosen;
+      if (!category) {
+        const token = reset(chosen === 'd');
+        if (chosen === 'd') { updateCount(+total); btn(seen.size < +total); return; }
+        btn(false); count.textContent = 'بنرتّب المنتجات…'; setBusy(true);
+        try { await appendCurrent(token); }
+        catch (_) { failure(token, 'الترتيب ما فتحش. جرّب تاني.', true); }
+        finally { if (token === epoch) setBusy(false); }
+        return;
+      }
+      const low = min.value === '' ? null : Number(min.value), high = max.value === '' ? null : Number(max.value);
+      const percent = Number(off.value);
+      filtered = low !== null || high !== null || percent > 0 || mode !== 'd';
+      const token = reset(!filtered);
+      const p = new URLSearchParams();
+      if (low !== null) p.set('min', low);
+      if (high !== null) p.set('max', high);
+      if (percent) p.set('d', percent);
+      if (mode !== 'd') p.set('sort', mode);
+      params(p);
+      if (!filtered) { updateCount(+total, 'منتج في القسم'); btn(seen.size < +total); return; }
+      if (low !== null && high !== null && low > high) { updateCount(0); note('السعر من لازم يكون أقل من السعر إلى.'); btn(false); return; }
+      btn(false); count.textContent = 'بنفلتر المنتجات…'; setBusy(true);
+      try {
+        if (!categoryRows) categoryRows = (await Promise.all(Array.from({length: +pages}, (_, i) => read(`${base}${i + 1}.json`)))).flat();
+        if (token !== epoch) return;
+        buffer = categoryRows.filter(r => {
+          if ((low !== null || high !== null) && !(r[2] > 0)) return false;
+          if (low !== null && r[2] < low) return false;
+          if (high !== null && r[2] > high) return false;
+          return !percent || discount(r) >= percent;
+        });
+        if (mode === 'cheap' || mode === 'rich') buffer.sort((a, b) => Number(!(a[2] > 0)) - Number(!(b[2] > 0)) || (mode === 'cheap' ? a[2] - b[2] : b[2] - a[2]));
+        if (mode === 'disc') buffer.sort((a, b) => discount(b) - discount(a));
+        updateCount(buffer.length, 'منتج مطابق'); appendFiltered();
+      } catch (_) { failure(token, 'الفلتر ما فتحش. جرّب تاني.', true); }
+      finally { if (token === epoch) setBusy(false); }
+    }
+    async function moreRows() {
+      if (busy) return;
+      if (query) { if (matched && buffer.length) appendSearch(); else find(query, false); return; }
+      if (filtered) { if (buffer.length) appendFiltered(); else apply(); return; }
+      setBusy(true); const token = epoch;
+      try { if (!seen.size) grid.innerHTML = ''; await appendCurrent(token); }
+      catch (_) { failure(token, 'التحميل ما كملش. جرّب تاني.', !seen.size); }
+      finally { if (token === epoch) setBusy(false); }
+    }
+    const p = new URLSearchParams(location.search);
+    reset(true); btn(seen.size < +total);
+    paintPressed(grid);
+    more.addEventListener('click', moreRows);
+    if (sort) sort.addEventListener('change', apply);
+    if (category) {
+      for (const [el, val] of [[min, 'min'], [max, 'max'], [off, 'd'], [sort, 'sort']]) {
+        if (!el) continue;
+        if (p.has(val)) el.value = p.get(val);
+        let t;
+        el.addEventListener(el === min || el === max ? 'input' : 'change', () => {
+          clearTimeout(t); t = setTimeout(apply, el === min || el === max ? 220 : 0);
+        });
+      }
+      if (p.has('min') || p.has('max') || p.has('d') || p.has('sort')) apply();
+    } else {
+      const homeSort = get('home-sort');
+      if (homeSort) homeSort.hidden = false;
+      form.addEventListener('submit', e => { e.preventDefault(); find(input.value, true); });
+      input.addEventListener('search', () => { if (!input.value && query) find('', false); });
+      input.addEventListener('focus', suggest, {once: true});
+      if (p.has('q')) { input.value = p.get('q').slice(0, 120); find(input.value, false); }
+    }
+    grid.addEventListener('click', event => {
+      const chip = event.target.closest('[data-try]');
+      if (!chip) return;
+      event.preventDefault();
+      if (input) input.value = chip.dataset.try;
+      find(chip.dataset.try, true);
+    });
+    /* a card saved on this page is stored with the market it came from */
+    paintBadge();
   }
-  async function moreRows() {
-    if (busy) return;
-    if (query) { if (matched && buffer.length) appendSearch(); else find(query, false); return; }
-    if (filtered) { if (buffer.length) appendFiltered(); else apply(); return; }
-    setBusy(true); const token = epoch;
-    try { if (!seen.size) grid.innerHTML = ''; await appendCurrent(token); }
-    catch (_) { failure(token, 'التحميل ما كملش. جرّب تاني.', !seen.size); }
-    finally { if (token === epoch) setBusy(false); }
-  }
-  const p = new URLSearchParams(location.search);
-  reset(true); btn(seen.size < +total);
-  more.addEventListener('click', moreRows);
-  sort.addEventListener('change', apply);
-  if (category) {
-    catalog.querySelector('.catalog-controls').hidden = false;
-    for (const [el, val] of [[min,'min'],[max,'max'],[off,'d'],[sort,'sort']]) {
-      if (p.has(val)) el.value = p.get(val);
-      let t;
-      el.addEventListener(el === min || el === max ? 'input' : 'change', () => {
-        clearTimeout(t); t = setTimeout(apply, el === min || el === max ? 220 : 0);
+
+  /* ---------- product page ---------- */
+  function initProduct() {
+    const page = document.querySelector('[data-product]');
+    if (!page) return;
+    const item = {
+      sku: page.dataset.sku,
+      t: (document.querySelector('.product-heading h1') || {}).textContent || '',
+      p: Number(page.dataset.price) || 0,
+      i: (document.querySelector('.product-picture img') || {}).currentSrc || (document.querySelector('.product-picture img') || {}).src || '',
+      c: page.dataset.cat || '',
+      href: location.pathname,
+      cc: page.dataset.cc || 'eg',
+      at: Date.now()
+    };
+    item.t = item.t.trim();
+    const list = store.get(SEEN_KEY, []);
+    const kept = (Array.isArray(list) ? list : []).filter(x => x && x.sku && x.sku !== item.sku);
+    kept.unshift(item);
+    store.set(SEEN_KEY, kept.slice(0, MAX_SEEN));
+    paintBadge();
+    const button = document.querySelector('.product-save');
+    if (button) {
+      button.addEventListener('click', () => {
+        const on = isSaved(item.sku);
+        let saved = readSaved();
+        saved = on ? saved.filter(x => x.sku !== item.sku) : [item, ...saved];
+        store.set(SAVED_KEY, saved.slice(0, MAX_SAVED));
+        button.setAttribute('aria-pressed', String(!on));
+        button.classList.toggle('on', !on);
+        button.querySelector('span').textContent = on ? 'احفظ' : 'اتحفظ';
+        paintBadge();
       });
     }
-    if (p.has('min') || p.has('max') || p.has('d') || p.has('sort')) apply();
-  } else {
-    get('home-sort').hidden = false;
-    form.addEventListener('submit', e => { e.preventDefault(); find(input.value, true); });
-    input.addEventListener('search', () => { if (!input.value && query) find('', false); });
-    if (p.has('q')) { input.value = p.get('q').slice(0,120); find(input.value, false); }
   }
+
+  /* ---------- saved page ---------- */
+  function renderSaved() {
+    const grid = document.getElementById('saved-grid');
+    if (!grid) return;
+    const list = readSaved();
+    const empty = document.getElementById('saved-empty');
+    const line = document.getElementById('saved-count-line');
+    const clear = document.getElementById('saved-clear');
+    grid.innerHTML = list.map(storedCard).join('');
+    if (empty) empty.hidden = list.length > 0;
+    if (line) line.textContent = list.length ? `${fmtNum(list.length)} منتج محفوظ` : 'مفيش حاجة محفوظة';
+    if (clear) clear.hidden = !list.length;
+    paintPressed(grid);
+    paintBadge();
+  }
+  function initSavedPage() {
+    const shell = document.querySelector('[data-saved-page]');
+    if (!shell) return;
+    document.body.dataset.savedPage = '1';
+    renderSaved();
+    const clear = document.getElementById('saved-clear');
+    if (clear) clear.addEventListener('click', () => {
+      if (!confirm('تمسح كل المحفوظات؟')) return;
+      store.drop(SAVED_KEY);
+      renderSaved();
+    });
+  }
+
+  /* ---------- recently viewed, home only ---------- */
+  function initRecent() {
+    const section = document.getElementById('recent');
+    if (!section) return;
+    const grid = document.getElementById('recent-grid');
+    const list = (store.get(SEEN_KEY, []) || []).filter(x => x && x.sku);
+    if (!list.length) { section.hidden = true; return; }
+    grid.innerHTML = list.map(storedCard).join('');
+    section.hidden = false;
+    paintPressed(grid);
+    const clear = document.getElementById('recent-clear');
+    if (clear) clear.addEventListener('click', () => {
+      store.drop(SEEN_KEY);
+      section.hidden = true;
+    });
+  }
+
+  initCatalogue();
+  initProduct();
+  initSavedPage();
+  initRecent();
+  paintBadge();
 })();

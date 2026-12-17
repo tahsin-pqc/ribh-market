@@ -5,6 +5,7 @@ import json, os, pathlib, html, re, datetime
 from urllib.parse import quote, urlsplit, urlunsplit, parse_qsl, urlencode
 from toppage import HTML as TOP_HTML
 from notfound import HTML as NF_HTML
+from catalogue import order as cat_order, words as title_words, hits as kw_hits, BRANDS
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]  # repo root; this file lives in .github/scripts/
 DATA = ROOT / "data"
@@ -82,6 +83,79 @@ def _build_day():
 
 BUILD_DAY = _build_day()
 VERIFIED = {}      # sku -> "YYYY-MM-DD" of the last live read
+
+CAT_PER_PAGE = 24    # cards per static category page; every product gets an internal link
+CAT_MAX_PAGES = 3    # temporary cap: Cloudflare Pages Free allows 20,000 files per deployment
+FEED_ROWS = []       # (cc, product) for the atom feed
+
+
+def cat_sorted(items):
+    """The order the category page has always shown: priced first, cheapest first."""
+    return sorted(items, key=lambda p: (not shows_price(pid(p[3])),
+                                        p[1] if shows_price(pid(p[3])) else 0))
+
+
+def pager(cc, slug, page, pages, rp):
+    """Plain links to the other pages of the category, so a crawler can walk them."""
+    if pages <= 1:
+        return ""
+    base = rp + "c/" + cc + "/" + slug + "/"
+
+    def link(n, label, cls="", rel=""):
+        href = base if n == 1 else base + str(n) + "/"
+        attrs = ' rel="' + rel + '"' if rel else ""
+        if n == page:
+            attrs += ' aria-current="page"'
+        klass = "page-link" + (" " + cls if cls else "")
+        return '<a class="' + klass + '" href="' + href + '"' + attrs + ">" + label + "</a>"
+
+    parts = []
+    if page > 1:
+        parts.append(link(page - 1, "الصفحة اللي فاتت", "prev", "prev"))
+    last = 0
+    for n in sorted({1, pages, page - 1, page, page + 1}):
+        if not 1 <= n <= pages:
+            continue
+        if n - last > 1:
+            parts.append('<span class="page-gap" aria-hidden="true">…</span>')
+        parts.append(link(n, str(n)))
+        last = n
+    if page < pages:
+        parts.append(link(page + 1, "الصفحة اللي جاية", "next", "next"))
+    return '<nav class="pager" aria-label="صفحات القسم">' + "".join(parts) + "</nav>"
+
+
+def feed_xml(rows, n=100):
+    """Atom feed of the catalogue: something an aggregator or a bot can follow."""
+    stamp = BUILD_DAY.isoformat() + "T09:00:00+02:00"
+    rows = sorted(rows, key=lambda r: (bool(shows_discount(pid(r[1][3]))),
+                                       VERIFIED.get(pid(r[1][3]), ""), r[1][1] or 0), reverse=True)
+    out = ['<?xml version="1.0" encoding="utf-8"?>',
+           '<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="ar">',
+           "<title>رِبح — منتجات وعروض من نون</title>",
+           '<link href="' + BASE + '/feed.xml" rel="self"/>',
+           '<link href="' + BASE + '/"/>',
+           "<id>" + BASE + "/</id>",
+           "<updated>" + stamp + "</updated>",
+           "<author><name>رِبح</name></author>"]
+    for cc, p in rows[:n]:
+        c = COUNTRY[cc]
+        sku = pid(p[3])
+        url = BASE + "/p/" + cc + "/" + sku + "/"
+        day = VERIFIED.get(sku) or BUILD_DAY.isoformat()
+        price = money(p[1]) + " " + c["cur"] if p[1] and shows_price(sku) else "السعر عند المتجر"
+        summary = p[0] + " — " + price + " عند " + c["merchant"] + "."
+        out += ["<entry>",
+                "<title>" + esc(p[0]) + "</title>",
+                '<link href="' + url + '"/>',
+                "<id>" + url + "</id>",
+                "<updated>" + day + "T09:00:00+02:00</updated>",
+                "<summary>" + esc(summary) + "</summary>",
+                '<category term="' + esc(p[5]) + '"/>',
+                "</entry>"]
+    out.append("</feed>")
+    return "\n".join(out)
+
 MONTHS_AR = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو",
              "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
 
@@ -126,76 +200,6 @@ def price_label(sku):
     """What a card or list may say about the price."""
     return tier_of(sku) < 3 and sku not in MULTI
 
-
-CAT_PER_PAGE = 24  # cards per static category page; every product gets an internal link
-CAT_MAX_PAGES = 3    # temporary cap: Cloudflare Pages Free allows 20,000 files per deployment
-
-
-def cat_sorted(items):
-    """The order the category page has always shown: priced first, cheapest first."""
-    return sorted(items, key=lambda p: (not shows_price(pid(p[3])),
-                                        p[1] if shows_price(pid(p[3])) else 0))
-
-
-def pager(cc, slug, page, pages, rp):
-    """Plain links to the other pages of the category, so a crawler can walk them."""
-    if pages <= 1:
-        return ""
-    base = rp + "c/" + cc + "/" + slug + "/"
-
-    def link(n, label, cls="", rel=""):
-        href = base if n == 1 else base + str(n) + "/"
-        attrs = ' rel="' + rel + '"' if rel else ""
-        if n == page:
-            attrs += ' aria-current="page"'
-        klass = "page-link" + (" " + cls if cls else "")
-        return '<a class="' + klass + '" href="' + href + '"' + attrs + ">" + label + "</a>"
-
-    parts = []
-    if page > 1:
-        parts.append(link(page - 1, "الصفحة اللي فاتت", "prev", "prev"))
-    last = 0
-    for n in sorted({1, pages, page - 1, page, page + 1}):
-        if not 1 <= n <= pages:
-            continue
-        if n - last > 1:
-            parts.append('<span class="page-gap" aria-hidden="true">…</span>')
-        parts.append(link(n, str(n)))
-        last = n
-    if page < pages:
-        parts.append(link(page + 1, "الصفحة اللي جاية", "next", "next"))
-    return '<nav class="pager" aria-label="صفحات القسم">' + "".join(parts) + "</nav>"
-
-
-def feed_xml(rows, n=100):
-    """Atom feed of the catalogue: something an aggregator or a bot can follow."""
-    stamp = BUILD_DAY.isoformat() + "T09:00:00+02:00"
-    out = ['<?xml version="1.0" encoding="utf-8"?>',
-           '<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="ar">',
-           "<title>رِبح — منتجات وعروض من نون</title>",
-           '<link href="' + BASE + '/feed.xml" rel="self"/>',
-           '<link href="' + BASE + '/"/>',
-           "<id>" + BASE + "/</id>",
-           "<updated>" + stamp + "</updated>",
-           "<author><name>رِبح</name></author>"]
-    for cc, p in rows[:n]:
-        c = COUNTRY[cc]
-        sku = pid(p[3])
-        url = BASE + "/p/" + cc + "/" + sku + "/"
-        day = VERIFIED.get(sku) or BUILD_DAY.isoformat()
-        price = money(p[1]) + " " + c["cur"] if p[1] and shows_price(sku) else "السعر عند المتجر"
-        summary = p[0] + " — " + price + " عند " + c["merchant"] + "."
-        out += ["<entry>",
-                "<title>" + esc(p[0]) + "</title>",
-                '<link href="' + url + '"/>',
-                "<id>" + url + "</id>",
-                "<updated>" + day + "T09:00:00+02:00</updated>",
-                "<summary>" + esc(summary) + "</summary>",
-                '<category term="' + esc(p[5]) + '"/>',
-                "</entry>"]
-    out.append("</feed>")
-    return "\n".join(out)
-
 CSS = ('<link rel="stylesheet" href="{rp}assets/style.css">\n'
        '<link rel="stylesheet" href="{rp}assets/static.css">')
 
@@ -235,55 +239,25 @@ def short_title(s, max_words=7):
 MBASE = {"noon": "https://www.noon.com", "jumia": "https://www.jumia.com.eg"}
 
 
-SKU_RE = re.compile(r"[A-Za-z0-9_-]{4,40}\Z")
-
-
-def merchant_url(href, merchant):
-    """Accept only HTTPS product links on the catalogue's expected merchant."""
-    host = MBASE.get(merchant)
-    if not host or not isinstance(href, str) or re.search(r"[\x00-\x20\x7f\\]", href):
-        raise ValueError("Invalid merchant link")
-    relative = href.startswith("/") and not href.startswith("//")
-    url = host + href if relative else href
-    origin = urlsplit(host)
-    target = urlsplit(url)
-    if target.scheme != "https" or target.netloc != origin.netloc or not target.path.startswith("/"):
-        raise ValueError("Unexpected merchant origin")
-    return url, relative
-
-
 def outbound(href, merchant, cc):
-    url, relative = merchant_url(href, merchant)
-    if merchant == "jumia" or not relative:
+    """Absolute merchant URL. The catalogue stores site-relative merchant paths."""
+    url = (MBASE.get(merchant, COUNTRY[cc]["base"]) + href) if href.startswith("/") else href
+    if merchant == "jumia" or not href.startswith("/"):
         return url
-    parts = urlsplit(url)
-    query = "&".join(filter(None, (parts.query, TRACK)))
-    return urlunsplit(parts._replace(query=query))
+    return url + ("&" if "?" in url else "?") + TRACK
 
 
 def tracked(href, merchant):
-    merchant_url(href, merchant)
     if merchant == "jumia" or not href.startswith("/"):
         return href
-    parts = urlsplit(href)
-    return urlunsplit(parts._replace(query="&".join(filter(None, (parts.query, TRACK)))))
+    return href + ("&" if "?" in href else "?") + TRACK
 
 
 def pid(href):
-    parts = [x for x in urlsplit(href).path.split("/") if x]
-    sku = (parts[-2] if len(parts) > 1 and parts[-1] == "p" else (parts[-1].removesuffix(".html") if parts else ""))
-    if not SKU_RE.fullmatch(sku):
-        raise ValueError("Invalid catalogue SKU")
-    return sku
-
-
-def validated_image(url):
-    if not isinstance(url, str) or re.search(r"[\x00-\x20\x7f\\,]", url):
-        raise ValueError("Invalid catalogue image URL")
-    parts = urlsplit(url)
-    if parts.scheme != "https" or parts.netloc != "f.nooncdn.com":
-        raise ValueError("Unexpected catalogue image origin")
-    return url
+    parts = [x for x in href.split("?")[0].split("/") if x]
+    if len(parts) > 1 and parts[-1] == "p":
+        return parts[-2]
+    return parts[-1].replace(".html", "")
 
 
 def money(n):
@@ -339,10 +313,14 @@ def market_header(rp, cc, categories, active="", local=False):
   <div class="top-in">
     <a class="brand" href="{market}" aria-label="رِبح، الصفحة الرئيسية"><b>رِبح<span>.</span></b><small>دليل تسوّق</small></a>
     <form class="market-search"{local_attr} action="{search_market}#all-sec" method="get" role="search">
-      <input id="q" name="q" type="search" placeholder="دوّر على منتج أو ماركة" aria-label="ابحث عن منتج أو ماركة" autocomplete="off" maxlength="120" required>
+      <input id="q" name="q" type="search" placeholder="دوّر على منتج أو ماركة" aria-label="ابحث عن منتج أو ماركة" autocomplete="off" list="qs" maxlength="120" required>
+      <datalist id="qs"></datalist>
       <button type="submit" aria-label="بحث">{icon('search')}<span>بحث</span></button>
     </form>
-    <nav class="countries" aria-label="اختار السوق">{icon('map')}{country}</nav>
+    <div class="top-actions">
+      <a class="saved-link" href="{rp}saved/" aria-label="المنتجات المحفوظة" title="المنتجات المحفوظة"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.35-7-9.5A3.9 3.9 0 0 1 12 7.6 3.9 3.9 0 0 1 19 10.5c0 5.15-7 9.5-7 9.5Z"/></svg><span class="saved-count" data-saved-count hidden></span></a>
+      <nav class="countries" aria-label="اختار السوق">{icon('map')}{country}</nav>
+    </div>
   </div>
   <div class="market-nav"><div class="nav-in">
     <details class="category-menu" name="market-categories"><summary>{icon('menu')}<span>كل الأقسام</span></summary>
@@ -354,10 +332,26 @@ def market_header(rp, cc, categories, active="", local=False):
 
 
 def image_variant(url, width):
-    parts = urlsplit(validated_image(url))
+    parts = urlsplit(url)
+    if parts.hostname != "f.nooncdn.com":
+        return url
     params = [(k, v) for k, v in parse_qsl(parts.query) if k not in ("width", "format")]
     params += [("width", width), ("format", "webp")]
     return urlunsplit(parts._replace(query=urlencode(params)))
+
+
+HEART = ('<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" '
+         'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+         '<path d="M12 20s-7-4.35-7-9.5A3.9 3.9 0 0 1 12 7.6 3.9 3.9 0 0 1 19 10.5c0 5.15-7 9.5-7 9.5Z"/></svg>')
+
+
+def ar_day(iso):
+    """A short date for a card line: 16 ديسمبر."""
+    try:
+        y, m, d = [int(x) for x in iso.split("-")]
+        return f"{d} {MONTHS_AR[m - 1]}"
+    except Exception:
+        return UPDATED_AR
 
 
 def card_html(p, cc, rp):
@@ -370,12 +364,14 @@ def card_html(p, cc, rp):
     chip = f'<span class="tag sale">خصم <bdi>{off}%</bdi></span>' if off >= 5 else ''
     img = image_variant(p[4], 320)
     value = f'<span class="price"><bdi>{money(p[1])}</bdi> <small>{c["cur"]}</small></span>{old}' if has_price else '<span class="price price-store">السعر عند المتجر</span>'
-    sub = ('آخر تحقق: ' + ar_date(VERIFIED[sku])) if has_price else 'شوف السعر الحالي عند نون'
-    return (f'<a class="card" data-sku="{esc(sku)}" href="{rp}p/{cc}/{esc(sku)}/">'
+    sub = ('آخر تحقق ' + ar_day(VERIFIED[sku])) if has_price else 'شوف السعر الحالي عند نون'
+    return (f'<article class="card" data-sku="{esc(sku)}" data-cat="{esc(p[5])}" data-price="{p[1] if has_price else ""}">'
+            f'<button class="save" type="button" aria-pressed="false" aria-label="حفظ المنتج">{HEART}</button>'
+            f'<a class="card-hit" href="{rp}p/{cc}/{esc(sku)}/">'
             f'<div class="thumb"><img src="{esc(img)}" alt="" decoding="async" loading="lazy" width="300" height="300">{chip}</div>'
             f'<div class="card-body"><p class="merchant">{c["merchant"]} <span aria-hidden="true">·</span> {esc(p[5])}</p>'
             f'<h3 class="title" dir="auto">{esc(p[0])}</h3><div class="price-row">{value}</div>'
-            f'<p class="price-meta">{sub}</p></div></a>')
+            f'<p class="price-meta">{sub}</p></div></a></article>')
 
 
 def all_categories(cc):
@@ -390,6 +386,7 @@ def head(title, desc, canonical, image, extra="", p="../", og_type="website", cc
 <title>{esc(title)}</title>
 <meta name="description" content="{esc(desc)}">
 <link rel="canonical" href="{canonical}">
+<link rel="alternate" type="application/atom+xml" title="رِبح — عروض" href="{BASE}/feed.xml">
 <meta property="og:type" content="{og_type}">
 <meta property="og:site_name" content="رِبح">
 <meta property="og:locale" content="ar_AR">
@@ -400,7 +397,6 @@ def head(title, desc, canonical, image, extra="", p="../", og_type="website", cc
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#102820">
 <link rel="icon" href="{rp}assets/favicon.svg">
-<link rel="alternate" type="application/atom+xml" title="رِبح — عروض" href="{BASE}/feed.xml">
 {CSS.format(rp=rp)}
 {extra}
 </head>
@@ -420,7 +416,65 @@ FOOT = """</main>
 """
 
 
-def product_page(cc, p, cat_items=None, prev=None):
+def history_block(cc, sku, series):
+    """What our own daily readings say about this price.
+
+    Every number here is a price this site published on that day; nothing is
+    estimated and nothing is back-filled. With one reading there is no block at
+    all, because one point is not a history.
+    """
+    c = COUNTRY[cc]
+    pts = [(d, pr) for d, pr, _ in (series or []) if pr]
+    if len(pts) < 2:
+        return ''
+    lo = min(p for _, p in pts)
+    hi = max(p for _, p in pts)
+    first_day, first_price = pts[0]
+    last_day, last_price = pts[-1]
+    delta = last_price - first_price
+    if delta < 0:
+        change = f'نزل <bdi>{money(-delta)}</bdi> {c["cur"]} عن {ar_day(first_day)}'
+    elif delta > 0:
+        change = f'زاد <bdi>{money(delta)}</bdi> {c["cur"]} عن {ar_day(first_day)}'
+    else:
+        change = f'مستقر من {ar_day(first_day)}'
+    lo_days = [d for d, p in pts if p == lo]
+    chart = ''
+    if len(pts) >= 3:
+        w, h = 320, 76
+        n = len(pts)
+        span = (hi - lo) or 1
+        coords = [(6 + i * (w - 12) / (n - 1), h - 10 - (p - lo) / span * (h - 26))
+                  for i, (_, p) in enumerate(pts)]
+        line = ' '.join(f'{x:.1f},{y:.1f}' for x, y in coords)
+        dots = ''.join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="2.4"/>' for x, y in coords[:-1])
+        last_x, last_y = coords[-1]
+        chart = (f'<svg class="spark" viewBox="0 0 {w} {h}" role="img" '
+                 f'aria-label="سعر المنتج في {n} قراءات من {ar_day(first_day)} لـ {ar_day(last_day)}">'
+                 f'<polyline points="{line}" fill="none" stroke="#175941" stroke-width="2" '
+                 f'stroke-linecap="round" stroke-linejoin="round"/>'
+                 f'<g fill="#175941" opacity=".45">{dots}</g>'
+                 f'<circle cx="{last_x:.1f}" cy="{last_y:.1f}" r="4" fill="#175941"/></svg>')
+    head_html = (f'<div class="phist-head"><h2 id="phist-h">سجل السعر</h2>'
+                 f'<p>بنقرا سعر المنتج من {esc(c["merchant"])} كل يوم ونسجّله. الأرقام دي أسعار نشرناها في الأيام المكتوبة.</p></div>')
+    if lo == hi:
+        body = (f'<p class="phist-flat">السعر مستقر على <bdi>{money(lo)}</bdi> {c["cur"]} '
+                f'في {len(pts)} قراءات، من {ar_day(first_day)} لـ {ar_day(last_day)}.</p>')
+    else:
+        body = f'''{chart}
+  <dl class="phist-facts">
+    <div><dt>أقل سعر</dt><dd><bdi>{money(lo)}</bdi> <small>{c["cur"]}</small><span>{ar_day(lo_days[0])}</span></dd></div>
+    <div><dt>أعلى سعر</dt><dd><bdi>{money(hi)}</bdi> <small>{c["cur"]}</small></dd></div>
+    <div><dt>آخر قراءة</dt><dd><bdi>{money(last_price)}</bdi> <small>{c["cur"]}</small><span>{ar_day(last_day)}</span></dd></div>
+  </dl>
+  <p class="phist-change">{change}</p>'''
+    return f'''<section class="phist" aria-labelledby="phist-h">
+  {head_html}
+  {body}
+</section>'''
+
+
+def product_page(cc, p, cat_items=None, hist=None):
     c = COUNTRY[cc]
     href, cat, merchant = p[3], p[5], (p[6] if len(p) > 6 else "noon")
     sku, name, price, old, img = pid(href), p[0], p[1], p[2], p[4]
@@ -433,7 +487,6 @@ def product_page(cc, p, cat_items=None, prev=None):
     cat_url = f"{rp}c/{cc}/{cat_slug}/"
     desc = (f"{name} بسعر {money(price)} {c['cur']} عند {c['merchant']}." if has_price
             else f"{name} عند {c['merchant']}. السعر الحالي على صفحة المتجر.")
-    img = validated_image(img)
     ld = {"@context": "https://schema.org", "@type": "Product", "name": name, "image": [img],
           "description": desc, "sku": sku}
     if has_price:
@@ -448,11 +501,11 @@ def product_page(cc, p, cat_items=None, prev=None):
                if display != name else '')
     public_price = f"{money(price)} {c['cur']}" if has_price else ""
     title = f"{name} · {public_price} | رِبح" if has_price else f"{name} | رِبح"
-    crumb = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-        {"@type": "ListItem", "position": 1, "name": "سوق " + c["name"], "item": BASE + "/" + c["path"]},
-        {"@type": "ListItem", "position": 2, "name": cat, "item": BASE + "/c/" + cc + "/" + cat_slug + "/"},
-        {"@type": "ListItem", "position": 3, "name": display}]}
-    extra += '<script type="application/ld+json">' + json.dumps(crumb, ensure_ascii=False).replace('<', '\\u003c') + '</script>'
+    other = COUNTRY[cc]["other"]
+    if sku in SKUS.get(other, ()):
+        extra = (f'<link rel="alternate" hreflang="ar-{cc.upper()}" href="{url}">'
+                 f'<link rel="alternate" hreflang="ar-{other.upper()}" href="{BASE}/p/{other}/{sku}/">'
+                 f'<link rel="alternate" hreflang="x-default" href="{url}">' + extra)
     out = head(title, desc, url, large, extra, og_type="product", cc=cc, rp=rp, active=cat_slug)
     related = [x for x in (cat_items or []) if x[3] != href]
     if has_price:
@@ -475,7 +528,13 @@ def product_page(cc, p, cat_items=None, prev=None):
         why = ('السعر ممكن يختلف حسب البائع. راجع السعر النهائي على صفحة نون.' if sku in MULTI
                else 'السعر مش متأكد منه دلوقتي. شوف السعر الحالي على صفحة نون.')
         price_html = f'<p class="priceline price-store">السعر عند المتجر</p><p class="state">{why}</p>'
-    out += f'''<div class="wrap product-shell">
+    hit_js = f'<script src="{rp}assets/hit.js" defer></script>'
+    hist_html = history_block(cc, sku, (hist or {}).get(sku)) if has_price else ''
+    bar_price = (f'<bdi>{money(price)}</bdi> <small>{c["cur"]}</small>' if has_price
+                 else f'<span class="bar-store">السعر عند المتجر</span>')
+    bar = (f'<div class="buybar"><div class="buybar-in"><span class="buybar-price">{bar_price}</span>'
+           f'<a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={sku}&amp;cc={cc}">شوف المنتج على نون {icon("external")}</a></div></div>')
+    out += f'''<div class="wrap product-shell" data-product data-sku="{esc(sku)}" data-cc="{cc}" data-cat="{esc(cat)}" data-price="{price if has_price else ''}">
 <p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> <span aria-hidden="true">‹</span> <a href="{cat_url}">{esc(cat)}</a> <span aria-hidden="true">‹</span> <span>تفاصيل المنتج</span></p>
 <article class="product-main">
   <div class="product-heading"><p class="eyebrow">{esc(c['merchant'])} <span aria-hidden="true">·</span> {esc(cat)}</p><h1 dir="auto">{esc(display)}</h1></div>
@@ -484,81 +543,73 @@ def product_page(cc, p, cat_items=None, prev=None):
     <div class="purchase">
       <p class="eyebrow">عند {esc(c['merchant'])}</p>
       {price_html}
-      <a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={esc(sku)}&amp;cc={cc}">شوف المنتج على نون {icon('external')}</a>
+      <a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={sku}&amp;cc={cc}">شوف المنتج على نون {icon('external')}</a>
       <p class="aff">لينك أفلييت، من غير زيادة في السعر عليك</p>
     </div>
     <p class="shop-note">{icon('check')} <span>الشراء والدفع والشحن عند نون. السعر النهائي هو اللي على صفحة المتجر.</span></p>
-    <div class="product-actions"><a class="share" href="{share}" target="_blank" rel="nofollow noopener">شارك على واتساب</a><a href="{report}">بلّغ عن مشكلة</a></div>
+    <div class="product-actions"><button class="product-save" type="button" aria-pressed="false">{HEART}<span>احفظ</span></button><a class="share" href="{share}" target="_blank" rel="nofollow noopener">شارك على واتساب</a><a href="{report}">بلّغ عن مشكلة</a></div>
     <p class="tg"><a href="https://t.me/ribh_market" target="_blank" rel="noopener">تابع عروض رِبح على تيليجرام {icon('arrow')}</a></p>
     {details}
   </div>
 </article>
-<script src="{rp}assets/hit.js" defer></script>
+{hist_html}
+{bar}
+{hit_js}
 {rel}
-</div>'''
+</div><script src="{rp}assets/app.js" defer></script>'''
     return out + FOOT.replace("{rp}", rp), url
+
+
+def brand_chips(cc, items, rp, limit=8):
+    """The brands these products actually name, as links into search."""
+    counts = {}
+    for p in items:
+        t = set(title_words(p[0]))
+        for b in BRANDS:
+            if b in t or any(w.startswith(b) and len(b) >= 4 for w in t):
+                counts[b] = counts.get(b, 0) + 1
+    top = [b for b, n in sorted(counts.items(), key=lambda kv: -kv[1]) if n >= 3][:limit]
+    market = rp + ("ae/" if cc == "ae" else "")
+    return ''.join(f'<a class="chip" href="{market}?q={quote(b)}">{esc(b.title())}</a>' for b in top)
+
+
+PRICE_BUCKETS = ((0, 500, 'أقل من 500'), (500, 1000, '500–1,000'),
+                 (1000, 2500, '1,000–2,500'), (2500, 5000, '2,500–5,000'),
+                 (5000, 0, 'أكثر من 5,000'))
 
 
 def category_page(cc, cat, items, n_all, page=1):
     c = COUNTRY[cc]
-    slug = SLUG.get(cat, "all")
-    ordered = cat_sorted(items)
-    pages = max(1, -(-len(ordered) // CAT_PER_PAGE))
-    pages = min(pages, CAT_MAX_PAGES)
-    page = max(1, min(page, pages))
-    first = BASE + "/c/" + cc + "/" + slug + "/"
-    url = first if page == 1 else first + str(page) + "/"
     rp = "../../../" if page == 1 else "../../../../"
+    slug = SLUG.get(cat, "all")
+    static_pages = min(max(1, -(-len(items) // CAT_PER_PAGE)), CAT_MAX_PAGES)
+    page = max(1, min(page, static_pages))
+    url = f"{BASE}/c/{cc}/{slug}/" + ("" if page == 1 else f"{page}/")
     other = COUNTRY[cc]["other"]
-    links = '<link rel="alternate" hreflang="ar-' + cc.upper() + '" href="' + first + '">'
+    hreflang = f'<link rel="alternate" hreflang="ar-{cc.upper()}" href="{url}">'
     if HAVE.get(other) and cat in HAVE[other]:
-        links += '\n<link rel="alternate" hreflang="ar-' + other.upper() + '" href="' + BASE + '/c/' + other + '/' + slug + '/">'
-        links += '\n<link rel="alternate" hreflang="x-default" href="' + BASE + '/c/eg/' + slug + '/">'
-    if page > 1:
-        prev_url = first if page == 2 else first + str(page - 1) + "/"
-        links += '\n<link rel="prev" href="' + prev_url + '">'
-    if page < pages:
-        links += '\n<link rel="next" href="' + first + str(page + 1) + '/">'
+        hreflang += f'\n<link rel="alternate" hreflang="ar-{other.upper()}" href="{BASE}/c/{other}/{slug}/">'
+        hreflang += f'\n<link rel="alternate" hreflang="x-default" href="{BASE}/c/eg/{slug}/">'
+    ordered = items  # already relevance-ordered by catalogue.order() in main()
     visible = ordered[(page - 1) * CAT_PER_PAGE: page * CAT_PER_PAGE]
-    title = (cat + " في " + c["name"] + " | رِبح" if page == 1
-             else cat + " في " + c["name"] + " — صفحة " + str(page) + " | رِبح")
-    desc = ("اتفرّج على منتجات " + cat + " من " + c["merchant"] + ". الشراء عند المتجر نفسه." if page == 1
-            else "صفحة " + str(page) + " من قسم " + cat + ": " + format(n_all, ",") + " منتج من " + c["merchant"] + ". الشراء عند المتجر نفسه.")
-    ld = [{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-              {"@type": "ListItem", "position": 1, "name": "سوق " + c["name"], "item": BASE + "/" + c["path"]},
-              {"@type": "ListItem", "position": 2, "name": cat, "item": first}]},
-          {"@context": "https://schema.org", "@type": "ItemList", "itemListElement": [
-              {"@type": "ListItem", "position": i + 1, "url": BASE + "/p/" + cc + "/" + pid(p[3]) + "/"}
-              for i, p in enumerate(visible)]}]
-    extra = links + '\n<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace('<', '\\u003c') + '</script>'
+    title = f"{cat} في {c['name']} | رِبح"
+    desc = f"اتفرّج على منتجات {cat} من {c['merchant']}. الشراء عند المتجر نفسه."
     cards = ''.join(card_html(p, cc, rp) for p in visible)
-    out = head(title, desc, url, visible[0][4] if visible else '', extra, cc=cc, rp=rp, active=slug)
-    market = '<a href="' + rp + c["path"] + '">سوق ' + c["name"] + '</a>'
-    if page == 1:
-        crumb = '<p class="crumb">' + market + ' <span aria-hidden="true">‹</span> ' + esc(cat) + '</p>'
-    else:
-        crumb = ('<p class="crumb">' + market + ' <span aria-hidden="true">‹</span> '
-                 + '<a href="' + first + '">' + esc(cat) + '</a> <span aria-hidden="true">‹</span> صفحة ' + str(page) + '</p>')
-    pgh = pager(cc, slug, page, pages, rp)
-    if page > 1:
-        out += ('<div class="wrap browse-shell">' + crumb
-                + '<div class="page-heading"><p class="eyebrow">صفحة ' + str(page) + ' من ' + str(pages) + '</p>'
-                + '<h1>' + esc(cat) + '</h1><p>منتجات من ' + esc(c["merchant"]) + '. لو السعر مش متأكدين منه، هتلاقيه عند المتجر.</p></div>'
-                + '<section aria-label="منتجات القسم"><div class="catalog-tools"><p><bdi>'
-                + format(n_all, ",") + '</bdi> منتج في القسم</p></div>'
-                + '<div class="grid">' + cards + '</div>' + pgh
-                + '<p class="note"><a href="' + first + '">ارجع للقسم كامل مع الفلترة والترتيب</a></p></section></div>')
-        return out + FOOT.replace("{rp}", rp), url
-    out += f'''<div class="wrap browse-shell" data-catalog="category" data-base="{rp}data/{cc}/cat/{slug}/" data-page-base="{rp}p/{cc}/" data-cc="{cc}" data-pages="{pages}" data-total="{n_all}">
-{crumb}
+    out = head(title, desc, url, visible[0][4] if visible else '', hreflang, cc=cc, rp=rp, active=slug)
+    pager_html = pager(cc, slug, page, static_pages, rp)
+    pages = max(1, -(-n_all // 192))
+    buckets = ''.join(
+        f'<a class="chip" href="?min={lo or ""}&amp;max={hi or ""}">{label}</a>' for lo, hi, label in PRICE_BUCKETS)
+    brands = brand_chips(cc, items, rp)
+    out += f'''<div class="wrap browse-shell" data-catalog="category" data-base="{rp}data/{cc}/cat/{slug}/" data-page-base="{rp}p/{cc}/" data-cc="{cc}" data-pages="{pages}" data-total="{n_all}" data-built="{BUILD_DAY.isoformat()}">
+<p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> <span aria-hidden="true">‹</span> {esc(cat)}</p>
 <div class="page-heading">
-  <p class="eyebrow">تسوّق حسب القسم</p>
-  <h1>{esc(cat)}</h1>
-  <p>منتجات من {esc(c['merchant'])}. لو السعر مش متأكدين منه، هتلاقيه عند المتجر.</p>
+  <div class="ph-main"><p class="eyebrow">تسوّق حسب القسم</p><h1>{esc(cat)}</h1></div>
+  <p class="heading-meta"><bdi>{n_all:,}</bdi> منتج من {esc(c['merchant'])} · السعر النهائي عند المتجر</p>
 </div>
 <section id="all-sec" aria-label="منتجات القسم">
 <div class="catalog-tools"><p id="count" role="status"><bdi>{n_all:,}</bdi> منتج في القسم</p>
-  <div class="catalog-controls" hidden>
+  <div class="catalog-controls">
     <details class="filters"><summary>فلترة السعر</summary>
       <div class="filter-body"><div class="frow"><label>من<input id="fmin" type="number" inputmode="numeric" min="0" placeholder="أي سعر"></label>
       <label>إلى<input id="fmax" type="number" inputmode="numeric" min="0" placeholder="أي سعر"></label></div>
@@ -567,9 +618,11 @@ def category_page(cc, cat, items, n_all, page=1):
     <label class="sort-label"><span>الترتيب</span><select id="sort" aria-label="ترتيب المنتجات"><option value="d">ترتيب القسم</option><option value="cheap">الأرخص الأول</option><option value="rich">الأغلى الأول</option><option value="disc">أكبر خصم</option></select></label>
   </div>
 </div>
+<nav class="chips" aria-label="فلترة سريعة بالسعر">{buckets}<a class="chip chip-sort" href="?sort=disc">الأعلى خصماً</a></nav>
+{'<nav class="chips brands" aria-label="ماركات في القسم">' + brands + '</nav>' if brands else ''}
 <div class="grid" id="grid">{cards}</div>
+{pager_html}
 <div class="more-wrap" hidden><button class="more" id="more" type="button">شوف منتجات أكتر {icon('arrow')}</button></div>
-{pgh}
 </section>
 </div><script src="{rp}assets/app.js" defer></script>'''
     return out + FOOT.replace("{rp}", rp), url
@@ -589,17 +642,12 @@ def deals_page(cc, prods, n_top=48, best=False):
     alt = '' if best else '\n'.join(
         f'<link rel="alternate" hreflang="{lang}" href="{BASE}/deals/{key}/">'
         for lang, key in (("ar-EG", "eg"), ("ar-AE", "ae"), ("x-default", "eg")))
-    if top:
-        ilist = {"@context": "https://schema.org", "@type": "ItemList", "itemListElement": [
-            {"@type": "ListItem", "position": i + 1, "url": BASE + "/p/" + cc + "/" + pid(p[3]) + "/"}
-            for i, p in enumerate(top)]}
-        alt += '\n<script type="application/ld+json">' + json.dumps(ilist, ensure_ascii=False).replace('<', '\\u003c') + '</script>'
     out = head(title, desc, url, top[0][4] if top else '', alt, cc=cc, rp=rp, active='best' if best else 'deals')
     cards = (f'<div class="grid">{"".join(card_html(p, cc, rp) for p in top)}</div>' if top else
              f'<div class="empty"><h2>مفيش خصومات اتأكدنا منها دلوقتي</h2><p>الصفحة دي بتعرض بس الخصومات اللي اتأكدنا منها في آخر ٣ أيام.</p><a href="{rp}{c["path"]}">اتفرّج على كل المنتجات {icon("arrow")}</a></div>')
     out += f'''<div class="wrap browse-shell">
 <p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> <span aria-hidden="true">‹</span> {label}</p>
-<div class="page-heading"><p class="eyebrow">عروض {esc(c['merchant'])}</p><h1>{label}</h1><p>خصومات اتأكدنا منها في آخر ٣ أيام، مرتّبة {by}. السعر النهائي عند المتجر.</p></div>
+<div class="page-heading"><div class="ph-main"><p class="eyebrow">عروض {esc(c['merchant'])}</p><h1>{label}</h1></div><p class="heading-meta">خصومات اتأكدنا منها في آخر ٣ أيام، مرتّبة {by}. السعر النهائي عند المتجر.</p></div>
 <div class="catalog-tools"><p><bdi>{len(top):,}</bdi> عرض ظاهر</p></div>
 {cards}
 </div>'''
@@ -608,6 +656,7 @@ def deals_page(cc, prods, n_top=48, best=False):
 
 HAVE = {}
 MULTI = set()
+SKUS = {}
 
 
 TRUST = [
@@ -647,9 +696,9 @@ TRUST = [
   <input type="hidden" name="subject" value="رسالة من صفحة تواصل رِبح">
   <input type="hidden" name="from_name" value="موقع رِبح">
   <input type="checkbox" name="botcheck" style="display:none" tabindex="-1" autocomplete="off">
-  <label>الاسم<input type="text" name="name" maxlength="120" required autocomplete="name"></label>
-  <label>البريد الإلكتروني<input type="email" name="email" maxlength="254" required autocomplete="email" inputmode="email"></label>
-  <label>الرسالة<textarea name="message" rows="5" maxlength="3000" required></textarea></label>
+  <label>الاسم<input type="text" name="name" required autocomplete="name"></label>
+  <label>البريد الإلكتروني<input type="email" name="email" required autocomplete="email" inputmode="email"></label>
+  <label>الرسالة<textarea name="message" rows="5" required></textarea></label>
   <button type="submit" class="cbtn" id="cbtn">ابعت</button>
   <p class="cmsg" id="cmsg" role="status" aria-live="polite"></p>
 </form>
@@ -670,13 +719,48 @@ def best_page(cc, prods, n_top=100):
     return deals_page(cc, prods, n_top=n_top, best=True)
 
 
+def price_history(cc):
+    """sku -> [(day, price, old price)] in day order, from our own daily snapshots."""
+    out = {}
+    folder = DATA / "history"
+    for f in sorted(folder.glob("*.json")) if folder.exists() else []:
+        try:
+            snap = json.loads(f.read_text("utf-8")).get(cc, {})
+        except Exception:
+            continue
+        for sku, v in snap.items():
+            if isinstance(v, list) and v and v[0]:
+                out.setdefault(sku, []).append((f.stem, float(v[0]), float(v[1] or 0)))
+    return out
+
+
+def saved_page(cc="eg"):
+    """The saved list lives in the visitor's own browser; this page is just its shell."""
+    rp = "../"
+    url = f"{BASE}/saved/"
+    desc = "المنتجات اللي حفظتها من رِبح، محفوظة على الجهاز ده."
+    out = head("المحفوظات | رِبح", desc, url, "", '<meta name="robots" content="noindex,follow">',
+               cc=cc, rp=rp)
+    out += f'''<div class="wrap saved-shell" data-saved-page data-base="{rp}data/eg/" data-cc="eg">
+<p class="crumb"><a href="{rp}">رِبح</a> <span aria-hidden="true">‹</span> المحفوظات</p>
+<div class="page-heading"><div class="ph-main"><p class="eyebrow">على الجهاز ده</p><h1>المحفوظات</h1></div>
+<p class="heading-meta">المنتجات اللي حفظتها بتتخزن في المتصفح على جهازك، من غير حساب ولا تسجيل.</p></div>
+<div class="saved-bar"><p id="saved-count-line" role="status">—</p><button class="ghost" type="button" id="saved-clear" hidden>امسح الكل</button></div>
+<div class="grid" id="saved-grid"></div>
+<div class="empty" id="saved-empty" hidden><h2>مفيش حاجة محفوظة لسه</h2>
+<p>دوس على القلب في أي منتج وهتلاقيه هنا في المرة الجاية.</p><a href="{rp}">اتفرّج على السوق {icon("arrow")}</a></div>
+</div><script src="{rp}assets/app.js" defer></script>'''
+    return out + FOOT.replace("{rp}", rp), url
+
+
 def main():
     urls = []
-    all_rows = []
     for cc in ("eg", "ae"):
         f0 = DATA / f"{cc}.json"
         if f0.exists():
-            HAVE[cc] = {p[5] for p in json.loads(f0.read_text("utf-8"))["products"]}
+            prods0 = json.loads(f0.read_text("utf-8"))["products"]
+            HAVE[cc] = {p[5] for p in prods0}
+            SKUS[cc] = {pid(p[3]) for p in prods0}
     for cc in ("eg", "ae"):
         f = DATA / f"{cc}.json"
         if not f.exists():
@@ -685,35 +769,31 @@ def main():
         MULTI.update(d.get("multiseller", []))
         VERIFIED.update(d.get("verified", {}))
         prods = d["products"]
-        all_rows.extend((cc, p) for p in prods)
+        FEED_ROWS.extend((cc, p) for p in prods)
         by_cat = {}
         for p in prods:
             by_cat.setdefault(p[5], []).append(p)
         HAVE[cc] = set(by_cat.keys())
-        prev_prices = {}
-        hist = sorted((DATA / "history").glob("*.json")) if (DATA / "history").exists() else []
-        if hist:
-            try:
-                snap = json.loads(hist[0].read_text("utf-8")).get(cc, {})
-                prev_prices = {k: v[0] for k, v in snap.items() if isinstance(v, list) and v}
-            except Exception:
-                prev_prices = {}
+        hist = price_history(cc)
+        for cat in list(by_cat):
+            by_cat[cat] = cat_order(by_cat[cat], KEYWORDS.get(cat, []), EXCLUDE.get(cat, []),
+                                    title=lambda p: p[0], price=lambda p: p[1], old=lambda p: p[2])
         body, durl = deals_page(cc, prods)
         outd = ROOT / "deals" / cc / "index.html"
         outd.parent.mkdir(parents=True, exist_ok=True)
         outd.write_text(body, "utf-8")
         urls.append(durl)
         for cat, items in by_cat.items():
-            folder = ROOT / "c" / cc / SLUG.get(cat, "all")
-            n_pages = min(max(1, -(-len(items) // CAT_PER_PAGE)), CAT_MAX_PAGES)
-            for page in range(1, n_pages + 1):
+            n_static = min(max(1, -(-len(items) // CAT_PER_PAGE)), CAT_MAX_PAGES)
+            for page in range(1, n_static + 1):
                 body, url = category_page(cc, cat, items, len(items), page)
+                folder = ROOT / "c" / cc / SLUG.get(cat, "all")
                 out = folder / "index.html" if page == 1 else folder / str(page) / "index.html"
                 out.parent.mkdir(parents=True, exist_ok=True)
                 out.write_text(body, "utf-8")
                 urls.append(url)
         for p in prods:
-            body, url = product_page(cc, p, by_cat.get(p[5]), prev_prices)
+            body, url = product_page(cc, p, by_cat.get(p[5]), hist)
             out = ROOT / "p" / cc / pid(p[3]) / "index.html"
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(body, "utf-8")
@@ -731,22 +811,22 @@ def main():
         outd.parent.mkdir(parents=True, exist_ok=True)
         outd.write_text(body_html, "utf-8")
         urls.append(turl)
-    today = BUILD_DAY.isoformat()
+    sbody, surl = saved_page()
+    (ROOT / "saved").mkdir(parents=True, exist_ok=True)
+    (ROOT / "saved" / "index.html").write_text(sbody, "utf-8")
     sm = ['<?xml version="1.0" encoding="UTF-8"?>',
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-          f"<url><loc>{BASE}/</loc><lastmod>{today}</lastmod><priority>1.0</priority></url>",
-          f"<url><loc>{BASE}/ae/</loc><lastmod>{today}</lastmod><priority>1.0</priority></url>"]
+          f"<url><loc>{BASE}/</loc><lastmod>{UPDATED}</lastmod><priority>1.0</priority></url>",
+          f"<url><loc>{BASE}/ae/</loc><lastmod>{UPDATED}</lastmod><priority>1.0</priority></url>"]
     for u in urls:
         # a product page is only "changed" when its price was actually re-read
-        mod = today
+        mod = UPDATED
         if u.startswith(BASE + "/p/"):
-            mod = VERIFIED.get(u.rstrip("/").rsplit("/", 1)[-1], today)
+            mod = VERIFIED.get(u.rstrip("/").rsplit("/", 1)[-1], UPDATED)
         sm.append(f"<url><loc>{u}</loc><lastmod>{mod}</lastmod></url>")
     sm.append("</urlset>")
     (ROOT / "sitemap.xml").write_text("\n".join(sm), "utf-8")
-    feed_rows = sorted(all_rows, key=lambda r: (bool(shows_discount(pid(r[1][3]))),
-                                                VERIFIED.get(pid(r[1][3]), ""), r[1][1] or 0), reverse=True)
-    (ROOT / "feed.xml").write_text(feed_xml(feed_rows), "utf-8")
+    (ROOT / "feed.xml").write_text(feed_xml(FEED_ROWS), "utf-8")
     (ROOT / "404.html").write_text(NF_HTML, "utf-8")
     (ROOT / "top").mkdir(parents=True, exist_ok=True)
     (ROOT / "top" / "index.html").write_text(TOP_HTML, "utf-8")

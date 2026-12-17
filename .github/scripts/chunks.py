@@ -2,8 +2,9 @@
 # -*- coding: utf-8 -*-
 """Split each country catalogue into small on-demand chunks so the home page never
 downloads the whole thing."""
-import json, pathlib, re
-from static import MULTI, VERIFIED, shows_price, shows_discount
+import json, pathlib, re, collections
+from static import MULTI, VERIFIED, shows_price, shows_discount, KEYWORDS, EXCLUDE, BUILD_DAY
+from catalogue import order as cat_order, words as title_words
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]  # repo root; this file lives in .github/scripts/
 DATA = ROOT / "data"
@@ -81,17 +82,30 @@ def main():
         cat_meta = []
         for name, items in sorted(cats.items(), key=lambda kv: -len(kv[1])):
             slug = SLUG.get(name, "all")
-            items = sorted(items, key=lambda r: (r[2] == 0, r[2]))
+            items = cat_order(items, KEYWORDS.get(name, []), EXCLUDE.get(name, []),
+                              title=lambda r: r[1], price=lambda r: r[2], old=lambda r: r[3])
             n = 0
             for i in range(0, len(items), CH):
                 n += 1
                 write(out / "cat" / slug / f"{n}.json", items[i:i + CH])
             cat_meta.append({"n": name, "s": slug, "c": len(items), "p": n})
 
+        # what people type: the words that actually recur in real titles
+        stop = set("""من في على مع او أو إلى الى عن كل عدد قطعة قطع لون جديد اصلي
+            أصلي مصرى مصر السعودية الإمارات بضمان ضمان توفير توصيل مجانا مجاناً
+            للبيع و ثم أو التى التي هذا هذه ذلك وهو وهي the and for with from""".split())
+        freq = collections.Counter()
+        for r in rows:
+            for w in set(title_words(r[1])):
+                if len(w) >= 3 and w not in stop and not w.isdigit():
+                    freq[w] += 1
+        tokens = [w for w, n in freq.most_common(400) if n >= 5][:260]
+        write(out / "t.json", tokens)
+
         search = [[r[0], r[1], r[2], r[6], r[8]] for r in rows]
         write(out / "s.json", search)
         write(out / "meta.json", {
-            "count": len(rows), "cats": cat_meta,
+            "count": len(rows), "cats": cat_meta, "built": BUILD_DAY.isoformat(),
             "merchants": {k: {kk: vv for kk, vv in v.items() if kk != "commission"}
                           for k, v in json.loads(f.read_text("utf-8"))["meta"].get("merchants", {}).items()},
             "pages": {"d": pages_default, "cheap": pages_cheap, "disc": pages_disc},

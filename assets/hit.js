@@ -1,8 +1,8 @@
 (() => {
   'use strict';
-  const link = document.querySelector('a.buy[data-hit]');
-  if (!link) return;
-  const endpoint = new URL(link.dataset.hit, location.href);
+  const links = [...document.querySelectorAll('a.buy[data-hit]')];
+  if (!links.length) return;
+  const endpoint = new URL(links[0].dataset.hit, location.href);
   if (endpoint.origin !== location.origin || endpoint.pathname !== '/api/hit') return;
   function count(type) {
     const url = new URL(endpoint);
@@ -12,5 +12,5 @@
     } catch { /* Analytics never blocks the buy link. */ }
   }
   count('v');
-  link.addEventListener('click', () => count('c'));
+  for (const link of links) link.addEventListener('click', () => count('c'));
 })();

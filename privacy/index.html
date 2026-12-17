@@ -6,6 +6,7 @@
 <title>سياسة الخصوصية | رِبح</title>
 <meta name="description" content="إيه اللي بنعرفه عنك وإيه اللي مش بنعرفه: مفيش حسابات، مفيش كوكيز تتبّع، ومفيش بيانات دفع عندنا.">
 <link rel="canonical" href="https://rebh.pages.dev/privacy/">
+<link rel="alternate" type="application/atom+xml" title="رِبح — عروض" href="https://rebh.pages.dev/feed.xml">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="رِبح">
 <meta property="og:locale" content="ar_AR">
@@ -16,7 +17,6 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#102820">
 <link rel="icon" href="../assets/favicon.svg">
-<link rel="alternate" type="application/atom+xml" title="رِبح — عروض" href="https://rebh.pages.dev/feed.xml">
 <link rel="stylesheet" href="../assets/style.css">
 <link rel="stylesheet" href="../assets/static.css">
 
@@ -27,10 +27,14 @@
   <div class="top-in">
     <a class="brand" href="../" aria-label="رِبح، الصفحة الرئيسية"><b>رِبح<span>.</span></b><small>دليل تسوّق</small></a>
     <form class="market-search" action="../#all-sec" method="get" role="search">
-      <input id="q" name="q" type="search" placeholder="دوّر على منتج أو ماركة" aria-label="ابحث عن منتج أو ماركة" autocomplete="off" maxlength="120" required>
+      <input id="q" name="q" type="search" placeholder="دوّر على منتج أو ماركة" aria-label="ابحث عن منتج أو ماركة" autocomplete="off" list="qs" maxlength="120" required>
+      <datalist id="qs"></datalist>
       <button type="submit" aria-label="بحث"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span>بحث</span></button>
     </form>
-    <nav class="countries" aria-label="اختار السوق"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 10c0 5-7 10-7 10s-7-5-7-10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/></svg><a href="../" aria-current="page">مصر</a><a href="../ae/">الإمارات</a></nav>
+    <div class="top-actions">
+      <a class="saved-link" href="../saved/" aria-label="المنتجات المحفوظة" title="المنتجات المحفوظة"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.35-7-9.5A3.9 3.9 0 0 1 12 7.6 3.9 3.9 0 0 1 19 10.5c0 5.15-7 9.5-7 9.5Z"/></svg><span class="saved-count" data-saved-count hidden></span></a>
+      <nav class="countries" aria-label="اختار السوق"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 10c0 5-7 10-7 10s-7-5-7-10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/></svg><a href="../" aria-current="page">مصر</a><a href="../ae/">الإمارات</a></nav>
+    </div>
   </div>
   <div class="market-nav"><div class="nav-in">
     <details class="category-menu" name="market-categories"><summary><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg><span>كل الأقسام</span></summary>

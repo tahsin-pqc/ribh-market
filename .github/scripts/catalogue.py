@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Catalogue ordering shared by the static pages and the on-demand chunks.
+
+The merchant feed files each product under one department, but the department is
+loose: an engine-oil bottle can sit under "موبايلات" and a laptop bag under
+"لابتوبات". Nothing is deleted here. Products are scored by how well their own
+title supports the department (and whether a known brand is named), so a
+department page leads with what the department is actually about and the
+mismatches fall to the end of the list.
+"""
+import re
+
+AR_NORM = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي",
+                         "ة": "ه", "ؤ": "و", "ئ": "ي", "ـ": ""})
+TASHKEEL = re.compile(r"[\u064b-\u065f\u0670]")
+SPLIT = re.compile(r"[^0-9a-z\u0600-\u06ff]+")
+
+# brands that appear in real product titles; a named brand lifts a row
+BRANDS = (
+    "apple", "iphone", "ipad", "macbook", "samsung", "galaxy", "xiaomi", "redmi",
+    "poco", "oppo", "realme", "vivo", "infinix", "tecno", "nokia", "honor",
+    "huawei", "oneplus", "motorola", "lenovo", "dell", "hp", "asus", "acer", "msi",
+    "toshiba", "jbl", "anker", "baseus", "ugreen", "logitech", "razer", "sony",
+    "philips", "braun", "beko", "fresh", "cerave", "nivea", "garnier", "loreal",
+    "maybelline", "essence", "dior", "chanel", "versace", "adidas", "nike", "puma",
+    "crocs", "ikea", "tefal", "moulinex", "kenwood", "bosch", "dremel", "casio",
+    "seiko", "garmin", "dyson", "persil", "ariel", "tide", "comfort", "dove",
+    "rexona", "sunsilk", "pantene", "colgate", "pampers", "huggies", "chicco",
+    "lego", "disney", "tcl", "hisense", "lg", "midea", "torabika", "delonghi",
+    "beurer", "omron", "gillette", "oral", "ambipur", "vimto", "nivea", "loreal",
+)
+
+
+def words(text):
+    """Normalised word tokens: no diacritics, unified alef/ya/ta-marbuta."""
+    t = str(text or "").lower().translate(AR_NORM)
+    t = TASHKEEL.sub("", t)
+    return [w for w in SPLIT.split(t) if w]
+
+
+def hits(tokens, keywords):
+    """How many keywords the title supports.
+
+    A keyword matches a whole word or the start of one, so «زيت» matches «زيت
+    محرك» but never «زيتون», and «سماع» matches «سماعة». Multi-word keywords
+    match as a phrase.
+    """
+    joined = " ".join(tokens)
+    n = 0
+    for kw in keywords:
+        k = str(kw).lower().translate(AR_NORM)
+        if not k:
+            continue
+        if " " in k:
+            if k in joined:
+                n += 1
+        elif any(w.startswith(k) for w in tokens):
+            n += 1
+    return n
+
+
+def score(title, keywords, exclude=()):
+    """Relevance of a title to a department: positive words lift, mismatches sink."""
+    t = words(title)
+    return hits(t, keywords) * 2 + hits(t, BRANDS) * 3 - hits(t, exclude) * 2
+
+
+def order(rows, keywords, exclude=(), title=lambda r: r[1], price=lambda r: r[2],
+          old=lambda r: r[3]):
+    """Relevant first, then priced rows, then the biggest discount, then cheapest.
+
+    Only the ordering changes: every row stays in the department.
+    """
+    def key(r):
+        pr, op = price(r) or 0, old(r) or 0
+        disc = (1 - pr / op) if pr and op > pr else 0
+        return (-score(title(r), keywords, exclude), 0 if pr else 1,
+                -round(disc * 100), pr if pr else 1e18)
+    return sorted(rows, key=key)
