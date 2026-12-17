@@ -50,6 +50,37 @@ function notFound() {
   });
 }
 
+function expired(rec, slug) {
+  const name = esc(rec.name || '');
+  const when = rec.exp ? arabicDate(rec.exp) : '';
+  const html = `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>المتجر ده انتهت صلاحيته — رِبح</title>
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<header class="top"><div class="top-in">
+  <a class="brand" href="/"><b>رِبح</b><span>سوق مختار</span></a>
+  <nav class="countries" aria-label="البلد"><a href="/">السوق</a><a href="/demo">اعمل متجرك</a></nav>
+</div></header>
+<main><div class="wrap" style="padding:64px 20px">
+  <p style="display:inline-block;background:#F6E7C2;color:#7A5A14;border-radius:999px;padding:6px 13px;font-size:12px;margin:0 0 16px">نسخة تجريبية · انتهت</p>
+  <h1 style="font-size:30px;margin:0 0 12px">${name ? name + ' — ' : ''}المتجر ده انتهت صلاحيته</h1>
+  <p style="color:#6C736B;margin:0 0 8px;max-width:60ch">المتاجر التجريبية على رِبح بتفضل شغالة ٣٠ يوم${when ? ' (ده كان شغال لحد ' + esc(when) + ')' : ''}، وبعد كده بتتقفل لوحدها.</p>
+  <p style="color:#6C736B;margin:0 0 24px;max-width:60ch">لو عايز متجر تاني، اعمله في دقيقة من نفس الصفحة.</p>
+  <a class="buy" style="display:inline-block" href="/demo">اعمل متجر جديد</a>
+</div></main>
+</body></html>`;
+  return new Response(html, {
+    status: 410,
+    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60', 'x-robots-tag': 'noindex' },
+  });
+}
+
 function card(p) {
   const off = 0;
   return `<a class="card in" href="/p/${esc(p.cc || '')}/${esc(p.id)}/">
@@ -70,6 +101,7 @@ function page(rec, slug, origin) {
   const title = `${rec.name} — متجر تجريبي على رِبح`;
   const desc = `متجر تجريبي معمول على رِبح: ${rec.name}، فيه ${products.length} منتجات من كتالوج رِبح بأسعار المتاجر زي ما هي. المتجر ده للعرض بس ومش بيبيع.`;
   const when = arabicDate(rec.created);
+  const until = rec.exp ? arabicDate(rec.exp) : '';
 
   const cards = products.map(card).join('\n');
 
@@ -126,7 +158,7 @@ ${first.image ? `<meta property="og:image" content="${esc(first.image)}">` : ''}
   <div class="grid store-grid">
 ${cards}
   </div>
-  <p class="store-foot-note">السعر اللي مكتوب هنا هو اللي كان على صفحة المتجر وقت ما اتعمل المتجر ده، وممكن يتغير عند المتجر في أي وقت. السعر المعتمد هو اللي على صفحة المتجر وقت الشراء.</p>
+  <p class="store-foot-note">السعر اللي مكتوب هنا هو اللي كان على صفحة المتجر وقت ما اتعمل المتجر ده، وممكن يتغير عند المتجر في أي وقت. السعر المعتمد هو اللي على صفحة المتجر وقت الشراء.${until ? ' والمتجر ده بيفضل شغال لحد ' + esc(until) + '، وبعد كده بيتقفل لوحده.' : ''}</p>
   <section class="cta">
     <h2>عايز متجرك انت كمان؟</h2>
     <p>اكتب اسم متجرك، اختار لحد ٥ منتجات، وهتطلعلك صفحة زي دي على لينك خاص بيك. من غير تسجيل ولا إيميل.</p>
@@ -154,6 +186,9 @@ export async function onRequestGet(context) {
     return notFound();
   }
   if (!rec || !rec.name || !Array.isArray(rec.products) || !rec.products.length) return notFound();
+  // Records written before expiry existed fall back to 30 days from creation.
+  const exp = rec.exp || (rec.created ? new Date(Date.parse(rec.created) + 30 * 86400000).toISOString() : null);
+  if (exp && Date.parse(exp) < Date.now()) return expired({ ...rec, exp }, slug);
   return new Response(page(rec, slug, new URL(request.url).origin), {
     headers: {
       'content-type': 'text/html; charset=utf-8',

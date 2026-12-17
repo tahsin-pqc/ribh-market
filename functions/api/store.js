@@ -10,6 +10,8 @@
 // Limits: 3 stores per visitor per day, 6 per network per day, 500 stores in total.
 
 const TOTAL_CAP = 500;
+const LIFE_DAYS = 30;   // a demo store is live for this long
+const KEEP_DAYS = 45;   // the record outlives it so the page can say it expired
 const PER_VISITOR_PER_DAY = 3;
 const PER_NETWORK_PER_DAY = 6;
 const MAX_PRODUCTS = 5;
@@ -50,6 +52,24 @@ async function networkHash(request) {
     .slice(0, 8)
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
+}
+
+// How many demo stores are stored right now. Counted from the keys rather than a
+// running counter, so a store that has expired and been dropped by KV frees its slot
+// and the 500 cap can never be exhausted permanently by abandoned demos.
+async function countStores(env) {
+  let cursor;
+  let n = 0;
+  do {
+    const page = await env.HITS.list({ prefix: 'demo:', cursor, limit: 1000 });
+    for (const k of page.keys) {
+      const name = k.name;
+      if (name === 'demo:n' || name.startsWith('demo:v:') || name.startsWith('demo:ip:')) continue;
+      n++;
+    }
+    cursor = page.list_complete ? null : page.cursor;
+  } while (cursor);
+  return n;
 }
 
 async function bump(env, key, ttl) {
@@ -178,7 +198,7 @@ export async function onRequestPost(context) {
   const vid = visitorId(request);
   const net = await networkHash(request);
 
-  const total = parseInt((await env.HITS.get('demo:n')) || '0', 10);
+  const total = await countStores(env);
   if (total >= TOTAL_CAP) {
     return json({ error: 'وصلنا للحد الأقصى للمتاجر التجريبية دلوقتي. جرّب تاني بعد شوية.' }, 429);
   }
@@ -204,14 +224,16 @@ export async function onRequestPost(context) {
   }
 
   const slug = await makeSlug(env, name);
+  const created = new Date();
   const record = {
     v: 1,
     name,
     cc,
-    created: new Date().toISOString(),
+    created: created.toISOString(),
+    exp: new Date(created.getTime() + LIFE_DAYS * 86400000).toISOString(),
     products: picked,
   };
-  await env.HITS.put('demo:' + slug, JSON.stringify(record));
+  await env.HITS.put('demo:' + slug, JSON.stringify(record), { expirationTtl: KEEP_DAYS * 86400 });
 
   // Count this store against the visitor too, including a visitor who arrived without
   // a cookie: otherwise the first store of every new visitor would go uncounted.
@@ -225,7 +247,7 @@ export async function onRequestPost(context) {
     : `rbv=${countedVid}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax`;
 
   const headers = cookie ? { 'set-cookie': cookie } : {};
-  return json({ slug, url: `${origin}/s/${slug}`, name, products: picked.length }, 200, headers);
+  return json({ slug, url: `${origin}/s/${slug}`, name, products: picked.length, exp: record.exp }, 200, headers);
 }
 
 export async function onRequestGet() {
