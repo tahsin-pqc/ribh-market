@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Build the رِبح market pages from data/*.json."""
 import json, os, pathlib, re
-from static import SLUG as CATSLUG, short_title
+from static import SLUG as CATSLUG, short_title, shows_price, shows_discount, VERIFIED, MULTI
 
 MULTI = set()  # listings with more than one seller: never print a single price for these
 
@@ -21,7 +21,7 @@ COUNTRIES = [
 
 HERO = {
     "eg": ("حاجات حقيقية، من متاجر حقيقية، بسعرها اللي انت شايفه.",
-           "رِبح سوق بيجمع منتجات من نون مصر في مكان واحد. كل منتج بيوديك على المتجر الأصلي، والسعر هو السعر اللي قريناه من المتجر يوم 15 ديسمبر 2026. احنا مش بنشحن ولا بنخزّن حاجة."),
+           "رِبح سوق بيجمع منتجات من نون مصر في مكان واحد. كل منتج بيوديك على المتجر الأصلي، وكل سعر مكتوب جنبه آخر يوم اتأكدنا منه من المتجر — والمنتج اللي مأكدناش سعره قريب مكتوب عليه «السعر عند المتجر» بدل رقم. احنا مش بنشحن ولا بنخزّن حاجة."),
     "sa": ("سوق السعودية، من غير ما تلف على عشرة مواقع.",
            "منتجات من نون السعودية بسعرها الحقيقي وبالريال. تختار، وتشتري من المتجر الأصلي على طول. مفيش شحن ولا مخزون علينا."),
     "ae": ("سوق الإمارات، مرتّب في مكان واحد.",
@@ -75,7 +75,7 @@ TPL = """<!doctype html>
     <div class="stats">
       <div class="stat"><b id="n-count">—</b><span>منتج حقيقي</span></div>
       <div class="stat"><b>{ncat}</b><span>قسم</span></div>
-      <div class="stat"><b>{updated}</b><span>آخر تحديث للأسعار</span></div>
+      <div class="stat"><b>{updated}</b><span>آخر تحديث للكتالوج</span></div>
     </div>
   </section>
 
@@ -122,9 +122,10 @@ TPL = """<!doctype html>
 
   <footer class="foot">
     <div class="row"><b>المصدر</b><span>{source}</span></div>
-    <div class="row"><b>الأسعار</b><span>مجموعة يوم {updated}. المنتجات والأسعار بتتغير، والسعر المعتمد هو اللي على المتجر وقت الشراء.</span></div>
+    <div class="row"><b>الأسعار</b><span>كل سعر مكتوب جنبه آخر يوم اتأكدنا منه من المتجر. المنتجات والأسعار بتتغير، والسعر المعتمد هو اللي على المتجر وقت الشراء.</span></div>
     <div class="row"><b>الإفصاح</b><span>بعض اللينكات هنا أفلييت، والسعر اللي بتدفعه هو سعر المتجر.</span></div>
     <div class="row"><b>ملاحظة</b><span>الصور والمنتجات ملك المتاجر الأصلية. رِبح مش متجر ومش بيبيع ومش بيشحن.</span></div>
+    <div class="row"><b>تيليجرام</b><span>لو حابب تشوف عروض تانية بنلاقيها كل يوم: <a href="https://t.me/ribh_market" target="_blank" rel="noopener">قناة رِبح</a></span></div>
     <div class="row"><b>الموقع</b><span><a href="{p}about/">من نحن</a> · <a href="{p}privacy/">سياسة الخصوصية</a> · <a href="{p}terms/">شروط الاستخدام</a> · <a href="{p}contact/">تواصل</a></span></div>
   </footer>
 </div>
@@ -204,14 +205,14 @@ def first_page(d, cc, pre=""):
         m = merchants.get(mk, {})
         name = m.get("name") or m.get("merchant") or meta.get("merchant", "")
         href = f"{pre}p/{cc}/{_pid(p[3])}/"
-        off = round((1 - p[1] / p[2]) * 100) if p[2] and p[2] > p[1] else 0
+        off = round((1 - p[1] / p[2]) * 100) if (p[2] and p[2] > p[1] and shows_discount(_pid(p[3]))) else 0
         out.append(
             f'<a class="card in" href="{_esc(href)}">'
             f'<div class="thumb"><img loading="lazy" decoding="async" src="{_esc(p[4] + ("?width=400" if "?" not in p[4] else ""))}" alt="{_esc(p[0])}"></div>'
             f'<div class="card-body"><div class="tags"><span class="tag">{_esc(p[5])}</span>'
             + (f'<span class="tag gold">خصم {off}%</span>' if off >= 5 else "")
             + f'</div><h3 class="title">{_esc(short_title(p[0]))}</h3><p class="merchant">{_esc(name)}</p>'
-            f'<div class="price-row">' + ('<span class="price">السعر عند المتجر</span>' if _pid(p[3]) in MULTI else f'<span class="price">{_nf(p[1])} <i>{_esc(cur)}</i></span>')
+            f'<div class="price-row">' + ('<span class="price">السعر عند المتجر</span>' if not shows_price(_pid(p[3])) else f'<span class="price">{_nf(p[1])} <i>{_esc(cur)}</i></span>')
             + (f'<span class="old">{_nf(p[2])}</span>' if p[2] and p[2] > p[1] else "")
             + f'</div></div></a>')
     return "".join(out)
@@ -236,6 +237,7 @@ def main():
     for c in COUNTRIES:
         d = metas[c["key"]]
         MULTI.update(d.get("multiseller", []))
+        VERIFIED.update(d.get("verified", {}))
         meta = d.get("meta", {})
         cats = sorted({p[5] for p in d["products"]})
         nav = []

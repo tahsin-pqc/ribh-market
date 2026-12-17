@@ -71,6 +71,51 @@ COUNTRY = {
 }
 UPDATED = "2026-12-15"
 UPDATED_AR = "15 ديسمبر 2026"
+BUILD_DAY = datetime.date(2026, 12, 17)
+VERIFIED = {}      # sku -> "YYYY-MM-DD" of the last live read
+MONTHS_AR = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو",
+             "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
+
+
+def ar_date(iso):
+    try:
+        y, m, d = [int(x) for x in iso.split("-")]
+        return f"{d} {MONTHS_AR[m - 1]} {y}"
+    except Exception:
+        return UPDATED_AR
+
+
+def age_days(sku):
+    iso = VERIFIED.get(sku)
+    if not iso:
+        return 999
+    try:
+        return (BUILD_DAY - datetime.date.fromisoformat(iso)).days
+    except Exception:
+        return 999
+
+
+def tier_of(sku):
+    """1 = fresh (price, discount, date), 2 = dated price (no discount), 3 = no price."""
+    a = age_days(sku)
+    if a <= 3:
+        return 1
+    if a <= 14:
+        return 2
+    return 3
+
+
+def shows_price(sku):
+    return sku not in MULTI and tier_of(sku) < 3
+
+
+def shows_discount(sku):
+    return sku not in MULTI and tier_of(sku) == 1
+
+
+def price_label(sku):
+    """What a card or list may say about the price."""
+    return tier_of(sku) < 3 and sku not in MULTI
 
 CSS = ('<link rel="stylesheet" href="{rp}assets/style.css">\n'
        '<link rel="stylesheet" href="{rp}assets/static.css">')
@@ -178,8 +223,9 @@ def head(title, desc, canonical, image, extra="", p="../", og_type="website", cc
 FOOT = """</main>
 <footer class="foot"><div class="wrap">
   <div class="row"><b>رِبح</b><span>سوق بيجمع منتجات من متاجر حقيقية، وكل منتج بيوديك على صفحته عند المتجر. مش بنبيع ومش بنشحن.</span></div>
-  <div class="row"><b>الأسعار</b><span>مجموعة يوم 15 ديسمبر 2026 من المتجر نفسه. السعر المعتمد هو اللي على المتجر وقت الشراء.</span></div>
+  <div class="row"><b>الأسعار</b><span>كل سعر مكتوب جنبه آخر يوم اتأكدنا منه من المتجر نفسه. المنتج اللي مأكدناش سعره قريب مكتوب عليه «السعر عند المتجر» بدل رقم، والسعر المعتمد هو اللي على المتجر وقت الشراء.</span></div>
   <div class="row"><b>الإفصاح</b><span>بعض اللينكات هنا أفلييت، والسعر اللي بتدفعه هو سعر المتجر ومش بيتغير بسببنا.</span></div>
+  <div class="row"><b>تيليجرام</b><span>لو حابب تشوف عروض تانية بنلاقيها كل يوم: <a href="https://t.me/ribh_market" target="_blank" rel="noopener">قناة رِبح</a></span></div>
   <div class="row"><b>الموقع</b><span><a href="{rp}about/">من نحن</a> · <a href="{rp}privacy/">سياسة الخصوصية</a> · <a href="{rp}terms/">شروط الاستخدام</a> · <a href="{rp}contact/">تواصل</a></span></div>
 </div></footer>
 </body></html>
@@ -192,6 +238,10 @@ def product_page(cc, p, cat_items=None, prev=None):
     the_id = pid(href)
     name, price, old, img = p[0], p[1], p[2], p[4]
     multi = the_id in MULTI
+    tier = tier_of(the_id)
+    has_price = (not multi) and tier < 3
+    has_disc = (not multi) and tier == 1
+    vdate = ar_date(VERIFIED.get(the_id, ""))
     prev_note = ""
     if prev and not multi and the_id in prev and abs(prev[the_id] - price) > 0.01:
         prev_note = f" · السعر اتغير من {money(prev[the_id])} {c['cur']} لـ {money(price)} {c['cur']}"
@@ -238,12 +288,12 @@ def product_page(cc, p, cat_items=None, prev=None):
             rel = (f'<h2 class="rel-h">حاجات تانية من {esc(cat)}</h2>'
                    f'<p class="rel-p">أقرب {len(near)} منتج لسعره في نفس القسم، وكل واحد بيفتح على صفحته هنا.</p>'
                    f'<div class="grid">{cards}</div>')
-    by_price = sorted([x for x in (cat_items or []) if x[1]], key=lambda x: x[1])
+    by_price = sorted([x for x in (cat_items or []) if x[1] and shows_price(pid(x[3]))], key=lambda x: x[1])
     me = the_id
     rank = next((i + 1 for i, x in enumerate(by_price) if pid(x[3]) == me), None)
     cheap_rows = []
     for x in by_price[:5]:
-        o = round((1 - x[1] / x[2]) * 100) if x[2] and x[2] > x[1] else 0
+        o = round((1 - x[1] / x[2]) * 100) if (x[2] and x[2] > x[1] and shows_discount(pid(x[3]))) else 0
         on = ' class="on"' if pid(x[3]) == me else ''
         cheap_rows.append(
             f'<li{on}><a href="{rp}p/{cc}/{pid(x[3])}/">{esc(short_title(x[0], 7))}</a>'
@@ -268,16 +318,26 @@ def product_page(cc, p, cat_items=None, prev=None):
                       + esc(c["merchant"]) +
                       ' بأسعار مختلفة، فمفيش سعر واحد ينفع نكتبه هنا. السعر اللي بتشوفه على صفحة '
                       'المتجر هو اللي بتدفعه.</p>')
+    elif tier == 3:
+        price_html = ('<p class="priceline multiseller">السعر عند المتجر</p>'
+                      '<p class="note" style="margin-top:0">آخر مرة قرينا سعر المنتج ده من المتجر كانت يوم '
+                      + vdate + '، ومن ساعتها مأكدناش إنه لسه زي ما هو، فمش بنكتب رقم ممكن يكون قديم. '
+                      'السعر اللي بتشوفه على صفحة المتجر هو اللي بتدفعه.</p>')
     else:
-        old_html = (' <span class="waslbl">قبل الخصم</span> <s>' + money(old) + '</s>') if old and old > price else ''
+        old_html = (' <span class="waslbl">قبل الخصم</span> <s>' + money(old) + '</s>') if (old and old > price and has_disc) else ''
         price_html = ('<p class="priceline">' + money(price) +
                       ' <span style="font-size:15px;color:#6C736B">' + c["cur"] + '</span>' + old_html + '</p>')
-    if multi:
+    if has_price:
+        note_src = ("السعر والصورة اللي قريناهم من " + esc(c["merchant"]) + " يوم " + vdate + "،")
+    else:
+        note_src = ("الصورة من " + esc(c["merchant"]) + "، ومفيش سعر مكتوب هنا لأننا مأكدناش سعر "
+                    "المنتج ده من المتجر قريب،")
+    if has_price:
+        state_line = ('<p class="state">آخر تحقق من السعر: ' + vdate + prev_note + ' · <a href="' + rp +
+                      'contact/?about=' + quote(name) + '">الإبلاغ عن سعر غير صحيح</a></p>')
+    else:
         state_line = ('<p class="state"><a href="' + rp + 'contact/?about=' + quote(name) +
                       '">الإبلاغ عن سعر غير صحيح</a></p>')
-    else:
-        state_line = ('<p class="state">آخر تحقق من السعر: ' + UPDATED_AR + prev_note + ' · <a href="' + rp +
-                      'contact/?about=' + quote(name) + '">الإبلاغ عن سعر غير صحيح</a></p>')
     out += f"""<div class="single">
 <p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> ← <a href="{cat_url}">{esc(cat)}</a></p>
 <h1>{esc(name)}</h1>
@@ -289,19 +349,25 @@ def product_page(cc, p, cat_items=None, prev=None):
 {hit_js}
 <p class="aff">لينك أفلييت</p>
 <a class="share" href="{share_href}" target="_blank" rel="nofollow noopener">شارك على واتساب</a>
+<p class="tg">لو عايز تشوف عروض تانية بنلاقيها كل يوم، <a href="https://t.me/ribh_market" target="_blank" rel="noopener">القناة هنا على تيليجرام</a>.</p>
 {rel}
 {cheap}
-<p class="note">السعر والصورة اللي قريناهم من {esc(c['merchant'])} يوم {UPDATED_AR}، والسعر المعتمد هو اللي على صفحة المتجر وقت الشراء. الشراء والدفع والشحن كلهم عند المتجر، ورِبح مش بياخد منك أي زيادة. لو اللينك مش فاتح، دوّر على اسم المنتج عند المتجر.</p>
+<p class="note">{note_src} والسعر المعتمد هو اللي على صفحة المتجر وقت الشراء. الشراء والدفع والشحن كلهم عند المتجر، ورِبح مش بياخد منك أي زيادة. لو اللينك مش فاتح، دوّر على اسم المنتج عند المتجر.</p>
 </div>"""
     out += FOOT.replace("{rp}", rp)
     return out, url
 
 
 def card_price(x, c):
-    """A card may only state a price when the listing has one seller."""
-    if pid(x[3]) in MULTI:
+    """A card may only state a price we actually read recently, from a single seller."""
+    if not shows_price(pid(x[3])):
         return "السعر عند المتجر"
     return money(x[1]) + " " + c["cur"]
+
+
+def card_disc(x):
+    """The discount badge, only for a price read in the last three days."""
+    return shows_discount(pid(x[3]))
 
 
 def category_page(cc, cat, items, n_all):
@@ -338,7 +404,7 @@ def category_page(cc, cat, items, n_all):
     out += f'<div class="grid" id="cgrid">{cards}</div>'
     out += FILTER_JS
     out += f"""<p class="note">لو الفلتر مش شغال عندك، اللي فوق دي أرخص {len(cheap)} منتج في القسم من غير فلترة.</p>
-<p class="note">الأسعار مجموعة يوم {UPDATED} وممكن تتغير. القسم بيتحدّث لما الكتالوج يتحدّث، والترتيب هنا من الأرخص للأغلى.</p>
+<p class="note">كل سعر هنا مكتوب جنبه آخر يوم اتأكدنا منه من المتجر، والمنتجات اللي مأكدناش سعرها قريب مكتوب عليها «السعر عند المتجر» بدل رقم. السعر المعتمد هو اللي على صفحة المتجر وقت الشراء.</p>
 </div>"""
     out = (out.replace("__BASE__", f"{rp}data/{cc}/cat/{slug}/")
               .replace("__PAGES__", str(max(1, -(-len(items) // 192))))
@@ -359,7 +425,7 @@ def deals_page(cc, prods, n_top=48):
     rp = "../../"
     url = f"{BASE}/deals/{cc}/"
     other = COUNTRY[cc]["other"]
-    top = [p for p in prods if p[2] and p[2] > p[1] and pid(p[3]) not in MULTI]
+    top = [p for p in prods if p[2] and p[2] > p[1] and shows_discount(pid(p[3]))]
     top.sort(key=lambda p: (1 - p[1] / p[2]), reverse=True)
     top = top[:n_top]
     hreflang = f'<link rel="alternate" hreflang="ar-{("EG" if cc=="eg" else "AE")}" href="{url}">'
@@ -382,7 +448,7 @@ def deals_page(cc, prods, n_top=48):
 <p class="lead">السعر اللي بتدفعه هو السعر الحالي عند المتجر. الخصم ممكن يخلص في أي وقت، وسعر المتجر
 هو المعتمد. كل منتج بيفتح على صفحته عند المتجر.</p>
 <div class="grid">{cards}</div>
-<p class="note">الأسعار مجموعة يوم {UPDATED}. رِبح مش بيبيع ومش بيشحن، ومش بيضيف أي مبلغ على سعر المتجر.</p>
+<p class="note">دي أعلى الخصومات اللي اتأكدنا منها من المتجر في آخر ٣ أيام. رِبح مش بيبيع ومش بيشحن، ومش بيضيف أي مبلغ على سعر المتجر.</p>
 </div>"""
     out += FOOT.replace("{rp}", rp)
     return out, url
@@ -544,6 +610,7 @@ def main():
             continue
         d = json.loads(f.read_text("utf-8"))
         MULTI.update(d.get("multiseller", []))
+        VERIFIED.update(d.get("verified", {}))
         prods = d["products"]
         by_cat = {}
         for p in prods:

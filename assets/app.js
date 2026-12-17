@@ -59,7 +59,7 @@
           (off >= 5 ? '<span class="tag gold">خصم ' + off + '%</span>' : '') + '</div>' +
         '<h3 class="title">' + esc(shortTitle(r[1])) + '</h3>' +
         '<p class="merchant">' + esc(s.name) + '</p>' +
-        '<div class="price-row"><span class="price">' + nf(r[2]) + ' <i>' + esc(CUR) + '</i></span>' +
+        '<div class="price-row"><span class="price">' + (r[2] ? nf(r[2]) + ' <i>' + esc(CUR) + '</i>' : 'السعر عند المتجر') + '</span>' +
           (r[3] && r[3] > r[2] ? '<span class="old">' + nf(r[3]) + '</span>' : '') + '</div>' +
       '</div>';
     return a;
@@ -178,7 +178,7 @@
       a.className = 'res';
       a.href = window.PAGE_BASE + row[0] + '/';
       a.innerHTML = '<span class="res-t">' + esc(row[1]) + '</span>' +
-                    '<span class="res-p">' + nf(row[2]) + ' ' + esc(CUR) + '</span>' +
+                    '<span class="res-p">' + (row[2] ? nf(row[2]) + ' ' + esc(CUR) : 'السعر عند المتجر') + '</span>' +
                     '<span class="res-c">' + esc(row[3]) + '</span>';
       list.appendChild(a);
     });

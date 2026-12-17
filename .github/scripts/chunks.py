@@ -3,6 +3,7 @@
 """Split each country catalogue into small on-demand chunks so the home page never
 downloads the whole thing."""
 import json, pathlib, re
+from static import MULTI, VERIFIED, shows_price, shows_discount
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]  # repo root; this file lives in .github/scripts/
 DATA = ROOT / "data"
@@ -38,7 +39,10 @@ def main():
         f = DATA / f"{cc}.json"
         if not f.exists():
             continue
-        prods = json.loads(f.read_text("utf-8"))["products"]
+        d = json.loads(f.read_text("utf-8"))
+        prods = d["products"]
+        MULTI.update(d.get("multiseller", []))
+        VERIFIED.update(d.get("verified", {}))
         out = DATA / cc
         for old in ("d", "cheap", "disc", "cat"):
             d = out / old
@@ -47,7 +51,11 @@ def main():
                     p.unlink()
         def small(u):
             return u if "?" in u else u + "?width=400"
-        rows = [[pid(p[3]), p[0], p[1], p[2], p[3], small(p[4]), p[5], (p[6] if len(p) > 6 else "noon")]
+        # a row carries a price only when the page may state one (read recently, single seller)
+        rows = [[pid(p[3]), p[0],
+                 (p[1] if shows_price(pid(p[3])) else 0),
+                 (p[2] if shows_discount(pid(p[3])) else 0),
+                 p[3], small(p[4]), p[5], (p[6] if len(p) > 6 else "noon")]
                 for p in prods]
 
         def dump_pages(seq, folder):
@@ -58,9 +66,9 @@ def main():
             return n
 
         pages_default = dump_pages(rows, "d")
-        cheap = sorted(rows, key=lambda r: r[2])
+        cheap = sorted([r for r in rows if r[2]], key=lambda r: r[2])
         pages_cheap = dump_pages(cheap, "cheap")
-        disc = [r for r in rows if r[3] and r[3] > r[2]]
+        disc = [r for r in rows if r[3] and r[2] and r[3] > r[2]]
         disc.sort(key=lambda r: (1 - r[2] / r[3]), reverse=True)
         pages_disc = dump_pages(disc, "disc")
 
@@ -70,7 +78,7 @@ def main():
         cat_meta = []
         for name, items in sorted(cats.items(), key=lambda kv: -len(kv[1])):
             slug = SLUG.get(name, "all")
-            items = sorted(items, key=lambda r: r[2])
+            items = sorted(items, key=lambda r: (r[2] == 0, r[2]))
             n = 0
             for i in range(0, len(items), CH):
                 n += 1
