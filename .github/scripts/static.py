@@ -5,7 +5,8 @@ import json, os, pathlib, html, re, datetime, bisect
 from urllib.parse import quote, urlsplit, urlunsplit, parse_qsl, urlencode
 from toppage import HTML as TOP_HTML
 from notfound import HTML as NF_HTML
-from catalogue import order as cat_order, words as title_words, hits as kw_hits, BRANDS, brand_of, variant_key
+from catalogue import (order as cat_order, score as cat_score, words as title_words,
+                       hits as kw_hits, BRANDS, brand_of, variant_key)
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]  # repo root; this file lives in .github/scripts/
 DATA = ROOT / "data"
@@ -85,6 +86,46 @@ BUILD_DAY = _build_day()
 VERIFIED = {}      # sku -> "YYYY-MM-DD" of the last live read
 
 CAT_PER_PAGE = 24    # cards per static category page; every product gets an internal link
+
+# Budget ("under X") landing pages. The Pages ceiling is permanent, so files are
+# not free: one page per department, and only when the band is a real filter.
+BANDS = {
+    "eg": (500, 1000, 2000, 3000, 5000, 10000, 20000),
+    "ae": (50, 100, 200, 500, 1000, 2000, 5000),
+}
+BAND_MIN = 40          # enough products to be worth a page
+BAND_MAX_SHARE = 0.5   # and no more than half the department
+BAND_PAGES = 40        # hard cap per country
+
+
+def band_good(cc, cat, items):
+    """Products with a verified price that the catalogue scorer puts in this department."""
+    kws = KEYWORDS.get(cat)
+    if not kws:
+        return []
+    exc = EXCLUDE.get(cat, ())
+    return [p for p in items
+            if p[1] and p[1] > 0 and shows_price(pid(p[3])) and cat_score(p[0], kws, exc) > 0]
+
+
+def band_pages(cc, cat, items):
+    """At most one band page per department: the tightest band that still holds
+    BAND_MIN products and covers no more than BAND_MAX_SHARE of the department.
+
+    One page per department stops these competing with each other, and the
+    tightest band is the one a shopper names when they search by budget.
+    """
+    good = band_good(cc, cat, items)
+    total = len(good)
+    if total < BAND_MIN:
+        return []
+    for cap in sorted(BANDS.get(cc, ())):
+        sel = [p for p in good if p[1] <= cap]
+        n = len(sel)
+        if BAND_MIN <= n <= BAND_MAX_SHARE * total:
+            return [(cap, sel)]
+    return []
+
 CAT_MAX_PAGES = 3    # temporary cap: Cloudflare Pages Free allows 20,000 files per deployment
 FEED_ROWS = []       # (cc, product) for the atom feed
 
@@ -765,6 +806,12 @@ def category_page(cc, cat, items, n_all, page=1):
     cards = ''.join(card_html(p, cc, rp) for p in visible)
     out = head(title, desc, url, visible[0][4] if visible else '', hreflang, cc=cc, rp=rp, active=slug)
     pager_html = pager(cc, slug, page, static_pages, rp)
+    _bands = band_pages(cc, cat, items) if page == 1 else []
+    band_row = ('<p class="plain-link"><a href="' + rp + 'budget/' + cc + '/">تسوّق بالميزانية</a> <span>—</span> '
+                + ' '.join('<a href="' + rp + 'budget/' + cc + '/' + slug + '/' + str(k) + '/">أقل من '
+                           + money(k) + ' ' + c["cur"] + '</a>' for k, _ in _bands)
+                + ' <a href="' + rp + 'budget/' + cc + '/">كل الميزانيات</a></p>') if _bands else ''
+
     pages = max(1, -(-n_all // 192))
     buckets = ''.join(
         f'<a class="chip" href="?min={lo or ""}&amp;max={hi or ""}">{label}</a>' for lo, hi, label in PRICE_BUCKETS)
@@ -792,6 +839,7 @@ def category_page(cc, cat, items, n_all, page=1):
 {pager_html}
 <div class="more-wrap" hidden><button class="more" id="more" type="button">شوف منتجات أكتر {icon('arrow')}</button></div>
 </section>
+{band_row}
 <p class="plain-link"><a href="{rp}all/{cc}/{slug}/">قائمة نصية بكل منتجات القسم</a> <span>— كل الأسماء والروابط في صفحة واحدة، من غير صور</span></p>
 </div><script src="{rp}assets/app.js" defer></script>'''
     return out + FOOT.replace("{rp}", rp), url
@@ -830,6 +878,78 @@ def all_page(cc, cat, items):
             '<ul class="plain-index">' + lis + '</ul>'
             '<p class="note"><a href="' + cat_url + '">ارجع لعرض القسم</a></p>'
             '</div>')
+    return out + FOOT.replace("{rp}", rp), url
+
+
+
+def budget_page(cc, cat, cap, sel, bands):
+    c = COUNTRY[cc]
+    slug = SLUG.get(cat, "all")
+    url = BASE + "/budget/" + cc + "/" + slug + "/" + str(cap) + "/"
+    rp = "../../../../"
+    cat_url = rp + "c/" + cc + "/" + slug + "/"
+    hub = rp + "budget/" + cc + "/"
+    cap_txt = money(cap) + " " + c["cur"]
+    shown = sel[:48]
+    n = len(sel)
+    title = cat + " تحت " + cap_txt + " في " + c["name"] + " | رِبح"
+    desc = (str(n) + " منتج من قسم " + cat + " بسعر أقل من " + cap_txt + " عند " + c["merchant"]
+            + "، بأسعار مكتوب جنبها تاريخ آخر تحقق من المتجر.")
+    ld = [{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+              {"@type": "ListItem", "position": 1, "name": "سوق " + c["name"], "item": BASE + "/" + c["path"]},
+              {"@type": "ListItem", "position": 2, "name": cat, "item": BASE + "/c/" + cc + "/" + slug + "/"},
+              {"@type": "ListItem", "position": 3, "name": "تحت " + cap_txt}]},
+          {"@context": "https://schema.org", "@type": "ItemList", "itemListElement": [
+              {"@type": "ListItem", "position": i + 1, "url": BASE + "/p/" + cc + "/" + pid(p[3]) + "/"}
+              for i, p in enumerate(shown)]}]
+    extra = '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace('<', '\\u003c') + '</script>'
+    cards = ''.join(card_html(p, cc, rp) for p in shown)
+    out = head(title, desc, url, shown[0][4] if shown else '', extra, cc=cc, rp=rp, active=slug)
+    others = "".join('<a class="band-chip" href="' + rp + "budget/" + cc + "/" + slug + "/" + str(k) + '/">تحت '
+                     + money(k) + " " + c["cur"] + "</a>" for k, _ in bands if k != cap)
+    out += ('<div class="wrap browse-shell">'
+            '<p class="crumb"><a href="' + rp + c["path"] + '">سوق ' + c["name"]
+            + '</a> <span aria-hidden="true">‹</span> <a href="' + cat_url + '">' + esc(cat)
+            + '</a> <span aria-hidden="true">‹</span> تحت ' + cap_txt + '</p>'
+            '<div class="page-heading"><div class="ph-main"><p class="eyebrow">تسوّق بالميزانية</p>'
+            '<h1>' + esc(cat) + ' تحت ' + cap_txt + '</h1></div>'
+            '<p class="heading-meta"><bdi>' + format(n, ",") + '</bdi> منتج بسعر أقل من ' + cap_txt + '</p></div>'
+            '<p class="lead">منتجات من ' + esc(c["merchant"]) + ' سعرها أقل من ' + cap_txt
+            + '، مرتبة من الأرخص. كل سعر جنبه تاريخ آخر تحقق من صفحة المتجر، والسعر المعتمد هو اللي على المتجر.</p>'
+            + ('<p class="note">بنعرض أرخص ' + str(len(shown)) + ' هنا. الباقي في صفحة القسم.</p>' if n > len(shown) else '')
+            + '<div class="grid">' + cards + '</div>'
+            + ('<nav class="bands" aria-label="ميزانيات تانية في القسم"><span>ميزانيات تانية:</span>' + others + '</nav>' if others else '')
+            + '<p class="note"><a href="' + hub + '">كل الميزانيات</a> · <a href="' + cat_url + '">كل '
+            + esc(cat) + '</a></p></div>')
+    return out + FOOT.replace("{rp}", rp), url
+
+
+def budget_hub(cc, index):
+    c = COUNTRY[cc]
+    url = BASE + "/budget/" + cc + "/"
+    rp = "../../"
+    title = "تسوّق حسب الميزانية في " + c["name"] + " | رِبح"
+    desc = ("اختار ميزانيتك وشوف منتجات " + c["merchant"] + " اللي سعرها أقل منها، بأقسامها، "
+            "وبأسعار مكتوب جنبها تاريخ آخر تحقق.")
+    other = COUNTRY[cc]["other"]
+    links = ('<link rel="alternate" hreflang="ar-' + cc.upper() + '" href="' + url + '">'
+             + '\n<link rel="alternate" hreflang="ar-' + other.upper() + '" href="' + BASE + '/budget/' + other + '/">'
+             + '\n<link rel="alternate" hreflang="x-default" href="' + BASE + '/budget/eg/">')
+    out = head(title, desc, url, '', links, cc=cc, rp=rp, active='')
+    out += ('<div class="wrap browse-shell"><p class="crumb"><a href="' + rp + c["path"] + '">سوق '
+            + c["name"] + '</a> <span aria-hidden="true">‹</span> الميزانية</p>'
+            '<div class="page-heading"><div class="ph-main"><p class="eyebrow">تسوّق بالميزانية</p>'
+            '<h1>اختار ميزانيتك</h1></div>'
+            '<p class="heading-meta">منتجات ' + esc(c["merchant"]) + ' بأقسامها، مرتبة بالسعر</p></div>'
+            '<p class="lead">كل رقم جنبه تاريخ آخر تحقق من صفحة المتجر، والسعر المعتمد هو اللي على المتجر وقت الشراء.</p>')
+    for cap in sorted(index):
+        rows = sorted(index[cap], key=lambda t: -t[2])
+        chips = "".join('<a class="band-chip" href="' + rp + "budget/" + cc + "/" + slug + "/" + str(cap)
+                        + '/">' + esc(cat) + " (" + str(n) + ")</a>" for cat, slug, n in rows)
+        out += ('<section class="band-sec"><h2>أقل من ' + money(cap) + ' ' + c["cur"] + '</h2>'
+                '<nav class="bands" aria-label="أقسام فيها منتجات أقل من ' + money(cap) + ' ' + c["cur"] + '">'
+                + chips + '</nav></section>')
+    out += '</div>'
     return out + FOOT.replace("{rp}", rp), url
 
 
@@ -1038,6 +1158,26 @@ def main():
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(body, "utf-8")
             # on purpose not added to the sitemap: a crawl surface, not a landing page
+        made, hub_index = 0, {}
+        for cat, items in by_cat.items():
+            bands = band_pages(cc, cat, items)
+            for cap, sel in bands:
+                if made >= BAND_PAGES:
+                    break
+                body, url = budget_page(cc, cat, cap, sel, bands)
+                out = ROOT / "budget" / cc / SLUG.get(cat, "all") / str(cap) / "index.html"
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_text(body, "utf-8")
+                urls.append(url)
+                hub_index.setdefault(cap, []).append((cat, SLUG.get(cat, "all"), len(sel)))
+                made += 1
+        if hub_index:
+            body, url = budget_hub(cc, hub_index)
+            out = ROOT / "budget" / cc / "index.html"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(body, "utf-8")
+            urls.append(url)
+        print(cc, "budget pages:", made)
         for p in prods:
             body, url = product_page(cc, p, by_cat.get(p[5]), hist)
             out = ROOT / "p" / cc / pid(p[3]) / "index.html"
