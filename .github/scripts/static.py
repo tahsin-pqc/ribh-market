@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Static, crawler-readable pages for رِبح: one per product, per category, per country."""
-import json, os, pathlib, html, re, datetime
+import json, os, pathlib, html, re, datetime, bisect
 from urllib.parse import quote, urlsplit, urlunsplit, parse_qsl, urlencode
 from toppage import HTML as TOP_HTML
 from notfound import HTML as NF_HTML
-from catalogue import order as cat_order, words as title_words, hits as kw_hits, BRANDS, brand_of
+from catalogue import order as cat_order, words as title_words, hits as kw_hits, BRANDS, brand_of, variant_key
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]  # repo root; this file lives in .github/scripts/
 DATA = ROOT / "data"
@@ -279,6 +279,7 @@ ICONS = {
     "check": '<path d="m5 12 4 4L19 6"/>',
     "external": '<path d="M13 5h6v6m0-6-9 9m7-1v6H5V7h6"/>',
     "down": '<path d="M12 5v14m-6-6 6 6 6-6"/>',
+    "compare": '<path d="M4 8h13m0 0-3-3m3 3-3 3M20 16H7m0 0 3-3m-3 3 3 3"/>',
     "link": '<path d="M9.5 14.5 14.5 9.5M8.5 11.5 7 13a3.5 3.5 0 0 0 5 5l1.5-1.5m0-9L15 5a3.5 3.5 0 0 1 5 5l-1.5 1.5"/>',
 }
 NAV_PICKS = (("موبايلات", "موبايلات", "phone"), ("صوتيات", "سماعات", "audio"),
@@ -320,7 +321,7 @@ def market_header(rp, cc, categories, active="", local=False):
       <button type="submit" aria-label="بحث">{icon('search')}<span>بحث</span></button>
     </form>
     <div class="top-actions">
-      <a class="saved-link" href="{rp}saved/" aria-label="المنتجات المحفوظة" title="المنتجات المحفوظة"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.35-7-9.5A3.9 3.9 0 0 1 12 7.6 3.9 3.9 0 0 1 19 10.5c0 5.15-7 9.5-7 9.5Z"/></svg><span class="saved-count" data-saved-count hidden></span></a>
+      <a class="saved-link" href="{rp}saved/" aria-label="المنتجات المحفوظة" title="المنتجات المحفوظة"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.35-7-9.5A3.9 3.9 0 0 1 12 7.6 3.9 3.9 0 0 1 19 10.5c0 5.15-7 9.5-7 9.5Z"/></svg><span class="saved-count" data-saved-count hidden></span><i class="saved-drop" data-saved-drop hidden>نزل</i></a>
       <nav class="countries" aria-label="اختار السوق">{icon('map')}{country}</nav>
     </div>
   </div>
@@ -345,6 +346,11 @@ def image_variant(url, width):
 HEART = ('<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" '
          'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
          '<path d="M12 20s-7-4.35-7-9.5A3.9 3.9 0 0 1 12 7.6 3.9 3.9 0 0 1 19 10.5c0 5.15-7 9.5-7 9.5Z"/></svg>')
+
+
+CMP = ('<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" '
+       'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+       '<path d="M4 8h13m0 0-3-3m3 3-3 3M20 16H7m0 0 3-3m-3 3 3 3"/></svg>')
 
 
 def ar_day(iso):
@@ -373,6 +379,62 @@ def drop_info(series):
     return (prev - last, prev_day, last_day, len(pts))
 
 
+
+MIN_RANK_POP = 30          # below this, a percentile is not worth claiming
+PRICE_RANK = {}            # sku -> (percent of the population priced higher, population size)
+VARIANTS = {}              # sku -> products that differ from it only by size
+BRAND_PEERS = {}           # sku -> other products of the same brand in the category
+_VK = {}                   # title -> variant_key, computed once per title
+
+
+def _vk(title):
+    if title not in _VK:
+        _VK[title] = variant_key(title)
+    return _VK[title]
+
+
+def fresh_label(iso):
+    """How old the price reading is, in words a shopper reads without thinking."""
+    try:
+        d = datetime.date.fromisoformat(iso)
+    except Exception:
+        return ar_date(iso) if iso else ""
+    days = (BUILD_DAY - d).days
+    if days <= 0:
+        return "النهاردة"
+    if days == 1:
+        return "امبارح"
+    if days == 2:
+        return "قبل يومين"
+    if days <= 10:
+        return f"قبل {days} أيام"
+    return ar_date(iso)
+
+
+def price_population(items):
+    """The prices a percentile may be computed from: only products whose price
+    this site is allowed to print. A withheld price never enters the population,
+    so the rank can never leak a number the withholding rule hides."""
+    out = []
+    for p in items:
+        if p[1] and shows_price(pid(p[3])):
+            out.append(float(p[1]))
+    out.sort()
+    return out
+
+
+def price_rank(price, prices):
+    """(percent of the population more expensive than this price, population)."""
+    n = len(prices)
+    if n < MIN_RANK_POP or not price:
+        return None
+    higher = len(prices) - bisect.bisect_right(prices, float(price))
+    pct = round(higher * 100 / n)
+    if pct < 3 or pct > 99:
+        return None
+    return pct, n
+
+
 def card_html(p, cc, rp):
     c = COUNTRY[cc]
     sku = pid(p[3])
@@ -385,10 +447,11 @@ def card_html(p, cc, rp):
     drop_tag = (f'<span class="tag drop">نزل <bdi>{money(drop[0])}</bdi> {c["cur"]}</span>' if drop else '')
     img = image_variant(p[4], 320)
     value = f'<span class="price"><bdi>{money(p[1])}</bdi> <small>{c["cur"]}</small></span>{old}' if has_price else '<span class="price price-store">السعر عند المتجر</span>'
-    sub = ('آخر تحقق ' + ar_day(VERIFIED[sku])) if has_price else 'شوف السعر الحالي عند نون'
+    sub = ('آخر تحقق: ' + fresh_label(VERIFIED[sku])) if has_price else 'شوف السعر الحالي عند نون'
     brand = brand_of(p[0])
-    return (f'<article class="card" data-sku="{esc(sku)}" data-cat="{esc(p[5])}" data-brand="{esc(brand)}" data-price="{p[1] if has_price else ""}">'
+    return (f'<article class="card" data-sku="{esc(sku)}" data-cat="{esc(p[5])}" data-brand="{esc(brand)}" data-price="{p[1] if has_price else ""}" data-old="{p[2] if has_disc else ""}">'
             f'<button class="save" type="button" aria-pressed="false" aria-label="حفظ المنتج">{HEART}</button>'
+            f'<button class="cmp" type="button" aria-pressed="false" aria-label="ضيف للمقارنة">{CMP}</button>'
             f'<a class="card-hit" href="{rp}p/{cc}/{esc(sku)}/">'
             f'<div class="thumb"><img src="{esc(img)}" alt="" decoding="async" loading="lazy" width="300" height="300">{chip}{drop_tag}</div>'
             f'<div class="card-body"><p class="merchant">{c["merchant"]} <span aria-hidden="true">·</span> {esc(p[5])}</p>'
@@ -480,6 +543,11 @@ def history_block(cc, sku, series):
                  f'stroke-linecap="round" stroke-linejoin="round"/>'
                  f'<g fill="#175941" opacity=".45">{dots}</g>'
                  f'<circle cx="{last_x:.1f}" cy="{last_y:.1f}" r="4" fill="#175941"/></svg>')
+    readings = ('<details class="readings"><summary>آخر القراءات</summary><table><thead><tr><th>اليوم</th>'
+                '<th>السعر</th></tr></thead><tbody>'
+                + ''.join(f'<tr><td>{ar_day(d)}</td><td><bdi>{money(pr)}</bdi> {c["cur"]}</td></tr>'
+                          for d, pr in reversed(pts[-5:]))
+                + '</tbody></table></details>')
     head_html = (f'<div class="phist-head"><h2 id="phist-h">سجل السعر</h2>'
                  f'<p>بنقرا سعر المنتج من {esc(c["merchant"])} كل يوم ونسجّله. الأرقام دي أسعار نشرناها في الأيام المكتوبة.</p></div>')
     if lo == hi:
@@ -496,6 +564,7 @@ def history_block(cc, sku, series):
     return f'''<section class="phist" aria-labelledby="phist-h">
   {head_html}
   {body}
+  {readings}
 </section>'''
 
 
@@ -542,6 +611,13 @@ def product_page(cc, p, cat_items=None, hist=None):
     share_text = "\n".join(filter(None, (name, public_price, url)))
     share = "https://wa.me/?text=" + quote(share_text, safe="")
     report = rp + 'contact/?about=' + quote(name)
+    rank = PRICE_RANK.get(sku)
+    if has_price and rank:
+        pct, pop = rank
+        rank_html = (f'<div class="rank"><p>السعر ده أرخص من <bdi>{pct}%</bdi> من المنتجات اللي بنعرض سعرها '
+                     f'في قسم {esc(cat)} ({pop:,} منتج)</p><span class="rank-bar" aria-hidden="true"><i style="width:{pct}%"></i></span></div>')
+    else:
+        rank_html = ''
     if has_price:
         old_html = f' <s><bdi>{money(old)}</bdi></s>' if has_disc else ''
         off = round((1 - price / old) * 100) if has_disc else 0
@@ -551,7 +627,7 @@ def product_page(cc, p, cat_items=None, hist=None):
                      f'عن قراءة {ar_day(drop[1])}</p>' if drop else '')
         price_html = (f'<div class="purchase-value"><p class="priceline"><bdi>{money(price)}</bdi> '
                       f'<small>{c["cur"]}</small>{old_html}</p>{badge}</div>'
-                      f'<p class="state">آخر تحقق من السعر: {vdate}</p>{drop_html}')
+                      f'<p class="state">آخر تحقق من السعر: {fresh_label(VERIFIED[sku])}</p>{rank_html}{drop_html}')
     else:
         why = ('السعر ممكن يختلف حسب البائع. راجع السعر النهائي على صفحة نون.' if sku in MULTI
                else 'السعر مش متأكد منه دلوقتي. شوف السعر الحالي على صفحة نون.')
@@ -568,13 +644,26 @@ def product_page(cc, p, cat_items=None, hist=None):
         lo_day = [d for d, pr in pts if pr == lo][0]
         facts_items.append(('أقل سعر سجّلناه', f'<bdi>{money(lo)}</bdi> {c["cur"]} <span>{ar_day(lo_day)}</span>'))
     facts = ('<dl class="facts">' + ''.join(f'<div><dt>{k}</dt><dd>{v}</dd></div>' for k, v in facts_items) + '</dl>')
+    brand_peers = BRAND_PEERS.get(sku, [])
+    variants = VARIANTS.get(sku, [])
+    def peer_cards(rows):
+        return ''.join(card_html(x, cc, rp) for x in rows)
+    peers = ''
+    if variants:
+        peers += (f'<section class="related peers"><div class="sec-head"><h2>نفس الموديل بسعة أو مقاس تاني</h2>'
+                  f'<a href="{cat_url}">شوف القسم {icon("arrow")}</a></div>'
+                  f'<div class="grid">{peer_cards(variants)}</div></section>')
+    if brand_peers:
+        peers += (f'<section class="related peers"><div class="sec-head"><h2>من نفس الماركة</h2>'
+                  f'<a href="{cat_url}">شوف القسم {icon("arrow")}</a></div>'
+                  f'<div class="grid">{peer_cards(brand_peers)}</div></section>')
     hit_js = f'<script src="{rp}assets/hit.js" defer></script>'
     hist_html = history_block(cc, sku, (hist or {}).get(sku)) if has_price else ''
     bar_price = (f'<bdi>{money(price)}</bdi> <small>{c["cur"]}</small>' if has_price
                  else f'<span class="bar-store">السعر عند المتجر</span>')
     bar = (f'<div class="buybar"><div class="buybar-in"><span class="buybar-price">{bar_price}</span>'
            f'<a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={sku}&amp;cc={cc}">شوف المنتج على نون {icon("external")}</a></div></div>')
-    out += f'''<div class="wrap product-shell" data-product data-sku="{esc(sku)}" data-cc="{cc}" data-cat="{esc(cat)}" data-price="{price if has_price else ''}">
+    out += f'''<div class="wrap product-shell" data-product data-sku="{esc(sku)}" data-cc="{cc}" data-cat="{esc(cat)}" data-price="{price if has_price else ''}" data-old="{old if has_disc else ''}">
 <p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> <span aria-hidden="true">‹</span> <a href="{cat_url}">{esc(cat)}</a> <span aria-hidden="true">‹</span> <span>تفاصيل المنتج</span></p>
 <article class="product-main">
   <div class="product-heading"><p class="eyebrow">{esc(c['merchant'])} <span aria-hidden="true">·</span> {esc(cat)}</p><h1 dir="auto">{esc(display)}</h1></div>
@@ -587,7 +676,7 @@ def product_page(cc, p, cat_items=None, hist=None):
       <p class="aff">لينك أفلييت، من غير زيادة في السعر عليك</p>
     </div>
     <p class="shop-note">{icon('check')} <span>الشراء والدفع والشحن عند نون. السعر النهائي هو اللي على صفحة المتجر.</span></p>
-    <div class="product-actions"><button class="product-save" type="button" aria-pressed="false">{HEART}<span>احفظ</span></button><button class="copy" type="button" data-copy="{url}">{icon('link')} انسخ اللينك</button><a class="share" href="{share}" target="_blank" rel="nofollow noopener">شارك على واتساب</a><a href="{report}">بلّغ عن مشكلة</a></div>
+    <div class="product-actions"><button class="product-save" type="button" aria-pressed="false">{HEART}<span>احفظ</span></button><button class="compare" type="button" data-compare aria-pressed="false">{icon('compare')} قارن</button><button class="copy" type="button" data-copy="{url}">{icon('link')} انسخ اللينك</button><a class="share" href="{share}" target="_blank" rel="nofollow noopener">شارك على واتساب</a><a href="{report}">بلّغ عن مشكلة</a></div>
     {facts}
     <p class="tg"><a href="https://t.me/ribh_market" target="_blank" rel="noopener">تابع عروض رِبح على تيليجرام {icon('arrow')}</a></p>
     {details}
@@ -596,6 +685,7 @@ def product_page(cc, p, cat_items=None, hist=None):
 {hist_html}
 {bar}
 {hit_js}
+{peers}
 {rel}
 </div><script src="{rp}assets/app.js" defer></script>'''
     return out + FOOT.replace("{rp}", rp), url
@@ -828,6 +918,7 @@ def saved_page(cc="eg"):
 <div class="page-heading"><div class="ph-main"><p class="eyebrow">على الجهاز ده</p><h1>المحفوظات</h1></div>
 <p class="heading-meta">المنتجات اللي حفظتها بتتخزن في المتصفح على جهازك، من غير حساب ولا تسجيل.</p></div>
 <div class="saved-bar"><p id="saved-count-line" role="status">—</p><button class="ghost" type="button" id="saved-clear" hidden>امسح الكل</button></div>
+<nav class="chips saved-filter" aria-label="فلترة المحفوظات"><button class="chip chip-on" type="button" data-saved-filter="all" aria-pressed="true">الكل</button><button class="chip" type="button" data-saved-filter="drop" aria-pressed="false">نزل سعره</button></nav>
 <div class="grid" id="saved-grid"></div>
 <div class="empty" id="saved-empty" hidden><h2>مفيش حاجة محفوظة لسه</h2>
 <p>دوس على القلب في أي منتج وهتلاقيه هنا في المرة الجاية.</p><a href="{rp}">اتفرّج على السوق {icon("arrow")}</a></div>
@@ -861,6 +952,34 @@ def main():
         for cat in list(by_cat):
             by_cat[cat] = cat_order(by_cat[cat], KEYWORDS.get(cat, []), EXCLUDE.get(cat, []),
                                     title=lambda p: p[0], price=lambda p: p[1], old=lambda p: p[2])
+        for cat, items in by_cat.items():
+            prices = price_population(items)
+            for p in items:
+                r = price_rank(p[1] if shows_price(pid(p[3])) else 0, prices)
+                if r:
+                    PRICE_RANK[pid(p[3])] = r
+            sig_map, brand_map = {}, {}
+            for p in items:
+                sig, sizes = _vk(p[0])
+                sig_map.setdefault(sig, []).append((sizes, p))
+                b = brand_of(p[0])
+                if b:
+                    brand_map.setdefault(b, []).append(p)
+            for p in items:
+                sku_p = pid(p[3])
+                sig, sizes = _vk(p[0])
+                if sizes and len(sig) >= 4:
+                    best = {}
+                    for s2, x in sig_map.get(sig, []):
+                        if not s2 or s2 == sizes or x[3] == p[3]:
+                            continue
+                        cur = best.get(s2)
+                        if cur is None or (x[1] or 1e18) < (cur[1] or 1e18):
+                            best[s2] = x
+                    VARIANTS[sku_p] = sorted(best.values(), key=lambda x: (x[1] or 1e18))[:4]
+                b = brand_of(p[0])
+                if b:
+                    BRAND_PEERS[sku_p] = [x for x in brand_map.get(b, []) if x[3] != p[3]][:4]
         body, durl = deals_page(cc, prods)
         outd = ROOT / "deals" / cc / "index.html"
         outd.parent.mkdir(parents=True, exist_ok=True)

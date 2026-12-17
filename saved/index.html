@@ -33,7 +33,7 @@
       <button type="submit" aria-label="بحث"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span>بحث</span></button>
     </form>
     <div class="top-actions">
-      <a class="saved-link" href="../saved/" aria-label="المنتجات المحفوظة" title="المنتجات المحفوظة"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.35-7-9.5A3.9 3.9 0 0 1 12 7.6 3.9 3.9 0 0 1 19 10.5c0 5.15-7 9.5-7 9.5Z"/></svg><span class="saved-count" data-saved-count hidden></span></a>
+      <a class="saved-link" href="../saved/" aria-label="المنتجات المحفوظة" title="المنتجات المحفوظة"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.35-7-9.5A3.9 3.9 0 0 1 12 7.6 3.9 3.9 0 0 1 19 10.5c0 5.15-7 9.5-7 9.5Z"/></svg><span class="saved-count" data-saved-count hidden></span><i class="saved-drop" data-saved-drop hidden>نزل</i></a>
       <nav class="countries" aria-label="اختار السوق"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 10c0 5-7 10-7 10s-7-5-7-10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/></svg><a href="../" aria-current="page">مصر</a><a href="../ae/">الإمارات</a></nav>
     </div>
   </div>
@@ -49,6 +49,7 @@
 <div class="page-heading"><div class="ph-main"><p class="eyebrow">على الجهاز ده</p><h1>المحفوظات</h1></div>
 <p class="heading-meta">المنتجات اللي حفظتها بتتخزن في المتصفح على جهازك، من غير حساب ولا تسجيل.</p></div>
 <div class="saved-bar"><p id="saved-count-line" role="status">—</p><button class="ghost" type="button" id="saved-clear" hidden>امسح الكل</button></div>
+<nav class="chips saved-filter" aria-label="فلترة المحفوظات"><button class="chip chip-on" type="button" data-saved-filter="all" aria-pressed="true">الكل</button><button class="chip" type="button" data-saved-filter="drop" aria-pressed="false">نزل سعره</button></nav>
 <div class="grid" id="saved-grid"></div>
 <div class="empty" id="saved-empty" hidden><h2>مفيش حاجة محفوظة لسه</h2>
 <p>دوس على القلب في أي منتج وهتلاقيه هنا في المرة الجاية.</p><a href="../">اتفرّج على السوق <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg></a></div>

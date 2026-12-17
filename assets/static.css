@@ -123,3 +123,18 @@
 .plain-index a:hover{color:var(--green);text-decoration:underline}
 .plain-index .sku{color:var(--muted);font-size:11px}
 @media (max-width:640px){.plain-index{columns:1}}
+
+/* ---- price position, readings table, compare button ---- */
+.rank{margin:7px 0 0}
+.rank p{margin:0 0 4px;font-size:12.5px;color:#2c5b46;font-weight:600}
+.rank p bdi{font-weight:700}
+.rank-bar{display:block;position:relative;height:6px;border-radius:99px;background:#e4eee8;overflow:hidden;max-width:320px}
+.rank-bar i{display:block;height:100%;background:#2f7a58;border-radius:99px}
+.readings{margin:10px 0 0;font-size:12px}
+.readings summary{color:var(--green);font-weight:600;cursor:pointer}
+.readings table{width:100%;max-width:320px;border-collapse:collapse;margin-block-start:6px}
+.readings th,.readings td{padding:4px 6px;border-block-end:1px solid var(--soft);text-align:start;font-size:12px}
+.readings th{color:var(--muted);font-weight:600}
+.product-actions .compare{display:inline-flex;align-items:center;gap:5px;background:#fff;border:1px solid #cbdad0;padding:5px 10px;border-radius:6px;color:var(--green);font-weight:600;font-size:13px}
+.product-actions .compare[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:#fff}
+.product-actions .compare svg{width:14px;height:14px}

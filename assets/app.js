@@ -7,6 +7,8 @@
   const HEART = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.35-7-9.5A3.9 3.9 0 0 1 12 7.6 3.9 3.9 0 0 1 19 10.5c0 5.15-7 9.5-7 9.5Z"/></svg>';
   const SAVED_KEY = 'ribh:saved:v1';
   const SEEN_KEY = 'ribh:seen:v1';
+  const CMP_KEY = 'ribh:cmp:v1';
+  const MAX_CMP = 3;
   const MAX_SAVED = 200, MAX_SEEN = 12;
 
   const h = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -36,6 +38,116 @@
   const fmtNum = n => fmt.format(n);
   const discount = r => r[3] > 0 && r[2] > 0 && r[3] > r[2] ? (1 - r[2] / r[3]) * 100 : 0;
 
+  /* ---------- compare tray ---------- */
+  const readCmp = () => {
+    const list = store.get(CMP_KEY, []);
+    return Array.isArray(list) ? list.filter(x => x && x.sku).slice(0, MAX_CMP) : [];
+  };
+  const inCmp = sku => readCmp().some(x => x.sku === sku);
+  function cmpItem(node) {
+    const link = node.querySelector('.card-hit') || node.querySelector('a[href]') || node;
+    const img = node.querySelector('.thumb img');
+    const title = node.querySelector('.title') || node.querySelector('.res-t') || node.querySelector('h1');
+    const owner = node.closest('[data-cc]') || node;
+    return {
+      sku: node.dataset.sku,
+      t: title ? title.textContent.trim() : '',
+      p: Number(node.dataset.price) || 0,
+      old: Number(node.dataset.old) || 0,
+      i: img ? img.getAttribute('src') : '',
+      c: node.dataset.cat || '',
+      b: node.dataset.brand || '',
+      href: link ? link.getAttribute('href') : '',
+      cc: owner.dataset ? (owner.dataset.cc || 'eg') : 'eg'
+    };
+  }
+  function toggleCmp(node) {
+    const sku = node.dataset.sku;
+    if (!sku) return;
+    let list = readCmp();
+    if (list.some(x => x.sku === sku)) list = list.filter(x => x.sku !== sku);
+    else {
+      if (list.length >= MAX_CMP) list = list.slice(1);
+      list.push(cmpItem(node));
+    }
+    store.set(CMP_KEY, list);
+    paintCmp();
+    paintCompareButtons(document);
+    return inCmp(sku);
+  }
+  function paintCompareButtons(root) {
+    (root || document).querySelectorAll('[data-sku]').forEach(node => {
+      const button = node.querySelector('.cmp') || node.querySelector('[data-compare]');
+      if (!button) return;
+      const on = inCmp(node.dataset.sku);
+      button.setAttribute('aria-pressed', String(on));
+      button.classList.toggle('on', on);
+    });
+  }
+  function paintCmp() {
+    const list = readCmp();
+    let bar = document.getElementById('cmp-tray');
+    if (!list.length) {
+      if (bar) bar.remove();
+      return;
+    }
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'cmp-tray';
+      bar.className = 'cmp-tray';
+      document.body.appendChild(bar);
+    }
+    bar.innerHTML = `<span class="cmp-count">مقارنة <bdi>${list.length}</bdi>/${MAX_CMP}</span>` +
+      `<button class="cmp-open" type="button">قارن</button>` +
+      `<button class="cmp-clear" type="button" aria-label="امسح المقارنة">×</button>`;
+    document.body.classList.add('has-tray');
+  }
+  function compareDialog() {
+    const list = readCmp();
+    if (!list.length) return;
+    let dialog = document.getElementById('cmp-dialog');
+    if (!dialog) {
+      dialog = document.createElement('dialog');
+      dialog.id = 'cmp-dialog';
+      document.body.appendChild(dialog);
+    }
+    const cc = list[0].cc || 'eg';
+    const cheapest = Math.min(...list.filter(x => x.p > 0).map(x => x.p));
+    const rows = [
+      ['السعر', it => it.p > 0 ? `<bdi>${fmtNum(it.p)}</bdi> ${currency(it.cc || cc)}${it.p === cheapest && list.length > 1 ? ' <span class="cmp-best">الأرخص</span>' : ''}` : 'عند المتجر'],
+      ['قبل الخصم', it => it.old > it.p ? `<bdi>${fmtNum(it.old)}</bdi> ${currency(it.cc || cc)}` : '—'],
+      ['الخصم', it => it.old > it.p ? `${Math.round((1 - it.p / it.old) * 100)}%` : '—'],
+      ['الماركة', it => it.b ? h(it.b[0].toUpperCase() + it.b.slice(1)) : '—'],
+      ['القسم', it => h(it.c || '—')]
+    ];
+    dialog.innerHTML = `<form method="dialog" class="cmp-head"><h2>مقارنة</h2><button class="cmp-close" type="button" aria-label="اقفل">×</button></form>` +
+      `<div class="cmp-scroll"><table class="cmp-table"><thead><tr><th></th>` +
+      list.map(it => `<th><a href="${h(it.href || '#')}"><img src="${h(it.i || '')}" alt="" width="80" height="80"><span>${h(it.t)}</span></a></th>`).join('') +
+      `</tr></thead><tbody>` +
+      rows.map(([label, fn]) => `<tr><th>${label}</th>` + list.map(it => `<td>${fn(it)}</td>`).join('') + `</tr>`).join('') +
+      `</tbody></table></div>`;
+    if (!dialog.open) dialog.showModal();
+  }
+  document.addEventListener('click', event => {
+    const button = event.target.closest && event.target.closest('.cmp, [data-compare]');
+    if (!button) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const node = button.closest('[data-sku]');
+    if (node) toggleCmp(node);
+  }, true);
+  document.addEventListener('click', event => {
+    if (event.target.closest && event.target.closest('.cmp-open')) { compareDialog(); return; }
+    if (event.target.closest && event.target.closest('.cmp-clear')) {
+      store.drop(CMP_KEY); paintCmp(); paintCompareButtons(document);
+      const d = document.getElementById('cmp-dialog'); if (d) d.close();
+      return;
+    }
+    if (event.target.closest && event.target.closest('.cmp-close')) {
+      const d = document.getElementById('cmp-dialog'); if (d) d.close();
+    }
+  });
+
   /* ---------- saved list, shared by every surface ---------- */
   const readSaved = () => {
     const list = store.get(SAVED_KEY, []);
@@ -44,6 +156,8 @@
   const isSaved = sku => readSaved().some(x => x.sku === sku);
   function paintBadge() {
     const n = readSaved().length;
+    const dropped = readSaved().filter(it => Number(it.p) > 0 && Number(it.now) > 0 && Number(it.now) < Number(it.p)).length;
+    document.querySelectorAll('[data-saved-drop]').forEach(el => { el.hidden = !dropped; });
     document.querySelectorAll('[data-saved-count]').forEach(el => {
       el.textContent = n > 99 ? '99+' : String(n);
       el.hidden = !n;
@@ -537,7 +651,14 @@
     const empty = document.getElementById('saved-empty');
     const line = document.getElementById('saved-count-line');
     const clear = document.getElementById('saved-clear');
-    grid.innerHTML = list.map(storedCard).join('');
+    const onlyDrops = document.body.dataset.savedFilter === 'drop';
+    const shown = onlyDrops ? list.filter(it => Number(it.p) > 0 && Number(it.now) > 0 && Number(it.now) < Number(it.p)) : list;
+    grid.innerHTML = shown.map(storedCard).join('');
+    document.querySelectorAll('[data-saved-filter]').forEach(chip => {
+      const on = chip.dataset.savedFilter === (onlyDrops ? 'drop' : 'all');
+      chip.classList.toggle('chip-on', on);
+      chip.setAttribute('aria-pressed', String(on));
+    });
     if (empty) empty.hidden = list.length > 0;
     const drops = list.filter(it => Number(it.p) > 0 && Number(it.now) > 0 && Number(it.now) < Number(it.p)).length;
     if (line) line.textContent = list.length
@@ -547,6 +668,12 @@
     paintPressed(grid);
     paintBadge();
   }
+  document.addEventListener('click', event => {
+    const chip = event.target.closest && event.target.closest('[data-saved-filter]');
+    if (!chip) return;
+    document.body.dataset.savedFilter = chip.dataset.savedFilter;
+    renderSaved();
+  });
   function initSavedPage() {
     const shell = document.querySelector('[data-saved-page]');
     if (!shell) return;
@@ -567,7 +694,14 @@
     const grid = document.getElementById('recent-grid');
     const list = (store.get(SEEN_KEY, []) || []).filter(x => x && x.sku);
     if (!list.length) { section.hidden = true; return; }
-    grid.innerHTML = list.map(storedCard).join('');
+    const onlyDrops = document.body.dataset.savedFilter === 'drop';
+    const shown = onlyDrops ? list.filter(it => Number(it.p) > 0 && Number(it.now) > 0 && Number(it.now) < Number(it.p)) : list;
+    grid.innerHTML = shown.map(storedCard).join('');
+    document.querySelectorAll('[data-saved-filter]').forEach(chip => {
+      const on = chip.dataset.savedFilter === (onlyDrops ? 'drop' : 'all');
+      chip.classList.toggle('chip-on', on);
+      chip.setAttribute('aria-pressed', String(on));
+    });
     section.hidden = false;
     paintPressed(grid);
     const clear = document.getElementById('recent-clear');
@@ -577,6 +711,9 @@
     });
   }
 
+  paintCmp();
+  paintCompareButtons(document);
+  document.addEventListener('ribh:saved', paintBadge);
   initCatalogue();
   initProduct();
   initSavedPage();

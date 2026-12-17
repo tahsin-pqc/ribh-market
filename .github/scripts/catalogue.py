@@ -87,3 +87,32 @@ def brand_of(title):
         if brand in tokens or any(w.startswith(brand) and len(brand) >= 4 for w in tokens):
             return brand
     return ''
+
+
+# size and capacity words a title uses to name a variant of the same product
+SIZE_UNITS = ("جيجابايت", "جيجا", "gb", "tb", "تيرا", "بوصة", "انش", "إنش", "inch",
+              "مل", "مللي", "لتر", "كجم", "كيلو", "وات", "w", "mah", "امبير", "أمبير",
+              "مم", "سم", "شاشة")
+
+
+def variant_key(title):
+    """(signature, sizes) for a title: the title with every number+unit pair
+    replaced by a placeholder, plus the pairs themselves.
+
+    Two products are variants of each other only when the signatures match
+    exactly and the size pairs differ, so a block built on this can never claim
+    a relationship the titles do not show.
+    """
+    toks = words(title)
+    sig, sizes = [], []
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        if t.isdigit() and i + 1 < len(toks) and toks[i + 1] in SIZE_UNITS:
+            sig.append("#")
+            sizes.append(f"{t} {toks[i + 1]}")
+            i += 2
+            continue
+        sig.append(t)
+        i += 1
+    return tuple(sig), tuple(sizes)
