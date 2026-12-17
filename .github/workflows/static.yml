@@ -30,11 +30,22 @@ jobs:
         run: python3 .github/scripts/static.py
       - name: split catalogue into on-demand chunks
         run: python3 .github/scripts/chunks.py
+      - name: rebuild the three home pages
+        run: python3 .github/scripts/build.py
+      - name: check the output really exists
+        run: |
+          set -eu
+          test -s index.html
+          test -s sa/index.html
+          test -s ae/index.html
+          n=$(find p -name index.html | wc -l)
+          echo "product pages: $n"
+          test "$n" -gt 1000
       - name: commit pages
         run: |
           git config user.name "ribh-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add -A p c deals about privacy terms contact best top 404.html sitemap.xml robots.txt data/eg data/ae
+          git add -A p c deals about privacy terms contact best top 404.html sitemap.xml robots.txt data/eg data/ae index.html sa ae
           if git diff --quiet --cached; then echo "nothing to commit"; exit 0; fi
           git commit -m "static pages: $(date -u +%Y-%m-%dT%H:%MZ)"
           git push
