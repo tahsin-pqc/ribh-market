@@ -191,6 +191,7 @@ def product_page(cc, p, cat_items=None, prev=None):
     href, cat, merchant = p[3], p[5], (p[6] if len(p) > 6 else "noon")
     the_id = pid(href)
     name, price, old, img = p[0], p[1], p[2], p[4]
+    multi = the_id in MULTI
     prev_note = ""
     if prev and the_id in prev and abs(prev[the_id] - price) > 0.01:
         prev_note = f" · السعر اتغير من {money(prev[the_id])} {c['cur']} لـ {money(price)} {c['cur']}"
@@ -198,21 +199,27 @@ def product_page(cc, p, cat_items=None, prev=None):
     cat_slug = SLUG.get(cat, "all")
     rp = "../../../"
     cat_url = f"{rp}c/{cc}/{cat_slug}/"
-    desc = f"{name} بسعر {money(price)} {c['cur']} عند {c['merchant']}، واللينك بيوديك على صفحة المنتج عند المتجر."
+    if multi:
+        desc = (f"{name} عند {c['merchant']}. السعر عند المتجر بيختلف حسب البائع اللي بيظهرلك، "
+                f"فالسعر المعتمد هو اللي على صفحة المتجر وقت الشراء.")
+    else:
+        desc = f"{name} بسعر {money(price)} {c['cur']} عند {c['merchant']}، واللينك بيوديك على صفحة المنتج عند المتجر."
     ld = {
         "@context": "https://schema.org", "@type": "Product",
         "name": name, "image": [img], "description": desc, "sku": the_id,
-        "offers": {
+    }
+    if not multi:
+        ld["offers"] = {
             "@type": "Offer", "url": url, "price": money(price),
             "priceCurrency": "EGP" if cc == "eg" else "AED",
             "seller": {"@type": "Organization", "name": c["merchant"]},
-        },
-    }
+        }
     extra = ('<script type="application/ld+json">' +
              json.dumps(ld, ensure_ascii=False) + "</script>")
     big = img + ("&width=600" if "?" in img else "?width=600")
-    out = head(f"{name} — {money(price)} {c['cur']} | رِبح", desc, url, big, extra,
-               og_type="product", cc=cc, rp=rp)
+    page_title = (f"{name} | رِبح" if multi
+                  else f"{name} — {money(price)} {c['cur']} | رِبح")
+    out = head(page_title, desc, url, big, extra, og_type="product", cc=cc, rp=rp)
     rel = ""
     if cat_items and len(cat_items) > 3:
         band = [x for x in cat_items
@@ -243,23 +250,33 @@ def product_page(cc, p, cat_items=None, prev=None):
             f'<b>{money(x[1])} {c["cur"]}</b>'
             + (f'<span class="off">خصم {o}%</span>' if o >= 5 else '') + '</li>')
     ORD = {1: "أرخص واحد", 2: "تاني أرخص", 3: "تالت أرخص", 4: "رابع أرخص", 5: "خامس أرخص"}
-    pos = (f'<p class="cheap-pos">المنتج ده {ORD[rank]} في قسم «{esc(cat)}» في كتالوج رِبح، '
+    pos = ("" if multi else f'<p class="cheap-pos">المنتج ده {ORD[rank]} في قسم «{esc(cat)}» في كتالوج رِبح، '
            f'من إجمالي {len(by_price)} منتج في القسم.</p>') if rank in ORD else ""
     cheap = (f'<section class="cheap"><h2 class="rel-h">أرخص في القسم</h2>'
              f'<p class="rel-p">أرخص {len(cheap_rows)} في قسم «{esc(cat)}» في كتالوج رِبح، بالسعر اللي قريناه من المتجر يوم {UPDATED_AR}.</p>'
              f'<ol class="cheaplist">{"".join(cheap_rows)}</ol>{pos}'
              f'<p class="note">الترتيب على أسعار كتالوجنا بس، مش على السوق كله.</p></section>')
-    share_text = f"{name}\n{money(price)} {c['cur']}\n{url}"
+    share_text = f"{name}\n{url}" if multi else f"{name}\n{money(price)} {c['cur']}\n{url}"
     share_href = "https://wa.me/?text=" + quote(share_text, safe="")
     hit_js = ('<script>(function(){var H="%sapi/hit?id=%s&cc=%s";'
               'function s(t){try{navigator.sendBeacon?navigator.sendBeacon(H+"&t="+t):fetch(H+"&t="+t,{keepalive:true})}catch(e){}}'
               's("v");document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a.buy"):null;if(a)s("c");},true);})();</script>'
               % (rp, pid(href), cc))
+    if multi:
+        price_html = ('<p class="priceline multiseller">السعر بيختلف حسب البائع عند المتجر</p>'
+                      '<p class="note" style="margin-top:0">المنتج ده عليه أكتر من بائع على '
+                      + esc(c["merchant"]) +
+                      ' بأسعار مختلفة، فمفيش سعر واحد ينفع نكتبه هنا. السعر اللي بتشوفه على صفحة '
+                      'المتجر هو اللي بتدفعه.</p>')
+    else:
+        old_html = (' <span class="waslbl">قبل الخصم</span> <s>' + money(old) + '</s>') if old and old > price else ''
+        price_html = ('<p class="priceline">' + money(price) +
+                      ' <span style="font-size:15px;color:#6C736B">' + c["cur"] + '</span>' + old_html + '</p>')
     out += f"""<div class="single">
 <p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> ← <a href="{cat_url}">{esc(cat)}</a></p>
 <h1>{esc(name)}</h1>
 <img class="hero" src="{esc(big)}" alt="{esc(name)}" width="420" height="420" loading="eager">
-<p class="priceline">{money(price)} <span style="font-size:15px;color:#6C736B">{c['cur']}</span>{f' <span class="waslbl">قبل الخصم</span> <s>{money(old)}</s>' if old and old > price else ''}</p>
+{price_html}
 <p class="specs">{esc(c['merchant'])} · {esc(cat)}</p>
 <p class="state">آخر تحقق من السعر: {UPDATED_AR}{prev_note} · <a href="{rp}contact/?about={quote(name)}">الإبلاغ عن سعر غير صحيح</a></p>
 <a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={pid(href)}&amp;cc={cc}">اشترِ من {esc(c['merchant'])} ↗</a>
@@ -272,6 +289,13 @@ def product_page(cc, p, cat_items=None, prev=None):
 </div>"""
     out += FOOT.replace("{rp}", rp)
     return out, url
+
+
+def card_price(x, c):
+    """A card may only state a price when the listing has one seller."""
+    if pid(x[3]) in MULTI:
+        return "السعر عند المتجر"
+    return money(x[1]) + " " + c["cur"]
 
 
 def category_page(cc, cat, items, n_all):
@@ -297,7 +321,7 @@ def category_page(cc, cat, items, n_all):
     maxp = max(x[1] for x in items) if items else 0
     cards = "".join(
         f'<a href="{rp}p/{cc}/{pid(x[3])}/"><img src="{esc(x[4])}" alt="{esc(x[0])}" loading="lazy">'
-        f'{esc(short_title(x[0]))}<b>{money(x[1])} {c["cur"]}</b></a>' for x in cheap)
+        f'{esc(short_title(x[0]))}<b>{card_price(x, c)}</b></a>' for x in cheap)
     out = head(title, desc, url, cheap[0][4] if cheap else "", hreflang, cc=cc, rp=rp)
     out += f"""<div class="single">
 <p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> ← {esc(cat)}</p>
@@ -319,6 +343,9 @@ def category_page(cc, cat, items, n_all):
 
 
 HAVE = {}
+# products whose listing carries more than one seller at different prices:
+# the page must not state a single price for these
+MULTI = set()
 
 
 def deals_page(cc, prods, n_top=48):
@@ -326,7 +353,7 @@ def deals_page(cc, prods, n_top=48):
     rp = "../../"
     url = f"{BASE}/deals/{cc}/"
     other = COUNTRY[cc]["other"]
-    top = [p for p in prods if p[2] and p[2] > p[1]]
+    top = [p for p in prods if p[2] and p[2] > p[1] and pid(p[3]) not in MULTI]
     top.sort(key=lambda p: (1 - p[1] / p[2]), reverse=True)
     top = top[:n_top]
     hreflang = f'<link rel="alternate" hreflang="ar-{("EG" if cc=="eg" else "AE")}" href="{url}">'
@@ -510,6 +537,7 @@ def main():
         if not f.exists():
             continue
         d = json.loads(f.read_text("utf-8"))
+        MULTI.update(d.get("multiseller", []))
         prods = d["products"]
         by_cat = {}
         for p in prods:

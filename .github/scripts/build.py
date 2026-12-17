@@ -4,6 +4,8 @@
 import json, os, pathlib, re
 from static import SLUG as CATSLUG, short_title
 
+MULTI = set()  # listings with more than one seller: never print a single price for these
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]  # repo root; this file lives in .github/scripts/
 DATA = ROOT / "data"
 
@@ -163,6 +165,8 @@ def featured(d, cc, n=24):
     for p in d.get("products", []):
         if not p[4] or not p[1]:
             continue
+        if _pid(p[3]) in MULTI:
+            continue
         buckets.setdefault(p[5], []).append(p)
     for cat, items in buckets.items():
         def off(x):
@@ -207,7 +211,7 @@ def first_page(d, cc, pre=""):
             f'<div class="card-body"><div class="tags"><span class="tag">{_esc(p[5])}</span>'
             + (f'<span class="tag gold">خصم {off}%</span>' if off >= 5 else "")
             + f'</div><h3 class="title">{_esc(short_title(p[0]))}</h3><p class="merchant">{_esc(name)}</p>'
-            f'<div class="price-row"><span class="price">{_nf(p[1])} <i>{_esc(cur)}</i></span>'
+            f'<div class="price-row">' + ('<span class="price">السعر عند المتجر</span>' if _pid(p[3]) in MULTI else f'<span class="price">{_nf(p[1])} <i>{_esc(cur)}</i></span>')
             + (f'<span class="old">{_nf(p[2])}</span>' if p[2] and p[2] > p[1] else "")
             + f'</div></div></a>')
     return "".join(out)
@@ -231,6 +235,7 @@ def main():
 
     for c in COUNTRIES:
         d = metas[c["key"]]
+        MULTI.update(d.get("multiseller", []))
         meta = d.get("meta", {})
         cats = sorted({p[5] for p in d["products"]})
         nav = []
