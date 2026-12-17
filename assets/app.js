@@ -585,6 +585,13 @@
   }
 
   /* ---------- copy a link ---------- */
+  document.addEventListener('click', event => {
+    const hint = event.target.closest && event.target.closest('[data-save-hint]');
+    if (!hint) return;
+    event.preventDefault();
+    const save = document.querySelector('.product-save');
+    if (save) save.click();
+  });
   document.addEventListener('click', async event => {
     const button = event.target.closest && event.target.closest('[data-copy]');
     if (!button) return;
@@ -687,6 +694,18 @@
     });
   }
 
+  /* ---------- returning visitor, home only ---------- */
+  function initReturning() {
+    const slot = document.getElementById('returning');
+    if (!slot) return;
+    const list = readSaved();
+    if (!list.length) { slot.hidden = true; return; }
+    const dropped = list.filter(it => Number(it.p) > 0 && Number(it.now) > 0 && Number(it.now) < Number(it.p)).length;
+    slot.innerHTML = `<a class="returning-link" href="saved/">في محفوظاتك <bdi>${fmtNum(list.length)}</bdi>` +
+      `${dropped ? ` · <bdi>${fmtNum(dropped)}</bdi> منهم نزل سعره` : ''} — افتح المحفوظات ←</a>`;
+    slot.hidden = false;
+  }
+
   /* ---------- recently viewed, home only ---------- */
   function initRecent() {
     const section = document.getElementById('recent');
@@ -718,5 +737,6 @@
   initProduct();
   initSavedPage();
   initRecent();
+  initReturning();
   paintBadge();
 })();

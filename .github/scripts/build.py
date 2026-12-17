@@ -52,6 +52,39 @@ def cat_strip(products, cc, rp, limit=10):
     return f'<nav class="cat-strip" aria-label="أقسام سريعة">{pills}</nav>'
 
 
+def today_band(products, cc, rp):
+    """What actually happened in today's build. Every number is counted, never
+    smoothed: a zero is shown as nothing at all rather than dressed up."""
+    priced = sum(1 for p in products if p[1] and shows_price(pid(p[3])))
+    changed = dropped = 0
+    moved = []
+    for p in products:
+        pts = [(d, pr) for d, pr, _ in HIST.get(pid(p[3]), []) if pr]
+        if len(pts) < 2:
+            continue
+        prev, last = pts[-2][1], pts[-1][1]
+        if last == prev:
+            continue
+        changed += 1
+        if last < prev:
+            dropped += 1
+            moved.append((prev - last, p))
+    moved.sort(key=lambda x: -x[0])
+    bits = [f'<span><bdi>{priced:,}</bdi> سعر اتأكدنا منه</span>']
+    if changed:
+        bits.append(f'<span><bdi>{changed:,}</bdi> سعر اتغير عن آخر قراءة</span>')
+    if dropped:
+        bits.append(f'<span class="up"><bdi>{dropped:,}</bdi> منهم نزل</span>')
+    if not changed:
+        bits.append('<span>مفيش سعر اتغير عن آخر قراءة</span>')
+    cards = ''.join(card_html(p, cc, rp) for _, p in moved[:6])
+    row = (f'<div class="grid strip-grid">{cards}</div>' if cards else '')
+    return (f'<section class="today" aria-labelledby="today-h">'
+            f'<div class="sec-head"><h2 id="today-h">النهاردة في رِبح</h2>'
+            f'<a href="{rp}deals/{cc}/">شوف اللي نزل {icon("arrow")}</a></div>'
+            f'<p class="today-stats">{" · ".join(bits)}</p>{row}</section>')
+
+
 def home(cc, name, folder, products):
     rp = '../' if folder else './'
     market = rp + folder
@@ -84,6 +117,7 @@ def home(cc, name, folder, products):
     cards = ''.join(card_html(p, cc, rp) for p in featured(products, cc))
     seen_skus = {pid(p[3]) for p in featured(products, cc)}
     strip = deals_strip(products, cc, rp, seen_skus)
+    today = today_band(products, cc, rp)
     strip_cats = cat_strip(products, cc, rp)
     shop = COUNTRY[cc]['merchant']
     out += f'''<div class="wrap home-shell" data-catalog="home" data-base="{rp}data/{cc}/" data-page-base="{rp}p/{cc}/" data-cc="{cc}" data-total="{count}" data-built="{BUILD_DAY.isoformat()}">
@@ -97,6 +131,8 @@ def home(cc, name, folder, products):
 </section>
 <div class="market-facts"><span>{icon('external')} الشراء عند نون</span><span>{icon('check')} السعر المعروض عليه تاريخ التحقق</span></div>
 {strip_cats}
+{today}
+<div class="returning" id="returning" hidden></div>
 {strip}
 <section class="recent" id="recent" hidden aria-labelledby="recent-h">
   <div class="sec-head"><h2 id="recent-h">شوفته قبل كدا</h2><button class="ghost" id="recent-clear" type="button">امسح</button></div>

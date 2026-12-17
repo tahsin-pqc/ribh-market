@@ -267,3 +267,15 @@ svg{flex-shrink:0;vertical-align:middle}
 .cmp-table tbody th{color:var(--muted);font-weight:600}
 .cmp-best{display:inline-block;margin-inline-start:4px;padding:1px 5px;border-radius:4px;background:#e2f3e8;color:#12563c;font-size:10px;font-weight:700}
 @media(max-width:700px){body.has-tray .buybar{inset-block-end:58px}.cmp-tray{inset-block-end:8px;inset-inline:auto;inset-inline-start:8px}}
+
+/* ---- today band, returning line ---- */
+.today{margin-block-start:14px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);background:#fff}
+.today .sec-head{margin:0 0 6px}
+.today-stats{margin:0 0 10px;color:var(--muted);font-size:12.5px}
+.today-stats bdi{color:var(--ink);font-weight:700}
+.today-stats .up bdi{color:#12563c}
+.returning{margin-block-start:10px}
+.returning-link{display:block;padding:9px 13px;border:1px solid #cfe2d6;border-radius:10px;background:#eef7f1;color:#12563c;font-size:13px;font-weight:600}
+.returning-link bdi{font-weight:700}
+.returning-link:hover{background:#e4f2e9}
+.saving-amt{font-size:10.5px;font-weight:700;color:#12563c;background:#e2f3e8;padding:2px 5px;border-radius:4px;white-space:nowrap}

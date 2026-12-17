@@ -435,6 +435,25 @@ def price_rank(price, prices):
     return pct, n
 
 
+
+def saving_amount(price, old):
+    """(amount saved, percent) from one pair of numbers, so the two can never disagree."""
+    if not price or not old or old <= price:
+        return 0, 0
+    return old - price, round((1 - price / old) * 100)
+
+
+def stability(series):
+    """How often our own readings moved, and how many readings that is based on.
+
+    Returns (changes, readings). Never describes a price as stable on fewer than
+    three readings, because two points cannot show stability.
+    """
+    pts = [(d, pr) for d, pr, _ in (series or []) if pr]
+    changes = sum(1 for i in range(1, len(pts)) if pts[i][1] != pts[i - 1][1])
+    return changes, len(pts)
+
+
 def card_html(p, cc, rp):
     c = COUNTRY[cc]
     sku = pid(p[3])
@@ -446,7 +465,10 @@ def card_html(p, cc, rp):
     drop = drop_info(HIST.get(sku)) if has_price else None
     drop_tag = (f'<span class="tag drop">نزل <bdi>{money(drop[0])}</bdi> {c["cur"]}</span>' if drop else '')
     img = image_variant(p[4], 320)
-    value = f'<span class="price"><bdi>{money(p[1])}</bdi> <small>{c["cur"]}</small></span>{old}' if has_price else '<span class="price price-store">السعر عند المتجر</span>'
+    saved_amount, _pct = saving_amount(p[1], p[2]) if has_disc else (0, 0)
+    save_chip = (f'<span class="saving-amt">وفّر <bdi>{money(saved_amount)}</bdi></span>'
+                 if saved_amount and off >= 5 else '')
+    value = f'<span class="price"><bdi>{money(p[1])}</bdi> <small>{c["cur"]}</small></span>{old}{save_chip}' if has_price else '<span class="price price-store">السعر عند المتجر</span>'
     sub = ('آخر تحقق: ' + fresh_label(VERIFIED[sku])) if has_price else 'شوف السعر الحالي عند نون'
     brand = brand_of(p[0])
     return (f'<article class="card" data-sku="{esc(sku)}" data-cat="{esc(p[5])}" data-brand="{esc(brand)}" data-price="{p[1] if has_price else ""}" data-old="{p[2] if has_disc else ""}">'
@@ -550,9 +572,16 @@ def history_block(cc, sku, series):
                 + '</tbody></table></details>')
     head_html = (f'<div class="phist-head"><h2 id="phist-h">سجل السعر</h2>'
                  f'<p>بنقرا سعر المنتج من {esc(c["merchant"])} كل يوم ونسجّله. الأرقام دي أسعار نشرناها في الأيام المكتوبة.</p></div>')
+    changes, readings = stability(series)
+    if readings >= 3:
+        stab = (f'<p class="phist-stab">السعر اتغير <bdi>{changes}</bdi> مرة في آخر {readings} قراءات.</p>'
+                if changes else
+                f'<p class="phist-stab">السعر زي ما هو في آخر {readings} قراءات.</p>')
+    else:
+        stab = ''
     if lo == hi:
-        body = (f'<p class="phist-flat">السعر مستقر على <bdi>{money(lo)}</bdi> {c["cur"]} '
-                f'في {len(pts)} قراءات، من {ar_day(first_day)} لـ {ar_day(last_day)}.</p>')
+        body = (f'<p class="phist-flat">السعر زي ما هو على <bdi>{money(lo)}</bdi> {c["cur"]} '
+                f'من {ar_day(first_day)} لـ {ar_day(last_day)} ({readings} قراءات).</p>')
     else:
         body = f'''{chart}
   <dl class="phist-facts">
@@ -564,6 +593,7 @@ def history_block(cc, sku, series):
     return f'''<section class="phist" aria-labelledby="phist-h">
   {head_html}
   {body}
+  {stab}
   {readings}
 </section>'''
 
@@ -612,22 +642,29 @@ def product_page(cc, p, cat_items=None, hist=None):
     share = "https://wa.me/?text=" + quote(share_text, safe="")
     report = rp + 'contact/?about=' + quote(name)
     rank = PRICE_RANK.get(sku)
-    if has_price and rank:
-        pct, pop = rank
-        rank_html = (f'<div class="rank"><p>السعر ده أرخص من <bdi>{pct}%</bdi> من المنتجات اللي بنعرض سعرها '
-                     f'في قسم {esc(cat)} ({pop:,} منتج)</p><span class="rank-bar" aria-hidden="true"><i style="width:{pct}%"></i></span></div>')
-    else:
-        rank_html = ''
     if has_price:
         old_html = f' <s><bdi>{money(old)}</bdi></s>' if has_disc else ''
         off = round((1 - price / old) * 100) if has_disc else 0
         badge = f'<span class="tag sale">خصم <bdi>{off}%</bdi></span>' if off >= 5 else ''
         drop = drop_info((hist or {}).get(sku))
-        drop_html = (f'<p class="drop-note">{icon("down")} نزل <bdi>{money(drop[0])}</bdi> {c["cur"]} '
-                     f'عن قراءة {ar_day(drop[1])}</p>' if drop else '')
+        amount, pct = saving_amount(price, old)
+        save_line = (f'<p class="saving">توفير <bdi>{money(amount)}</bdi> {c["cur"]}</p>' if amount else '')
+        verdict_items = []
+        if rank:
+            pct_rank, pop = rank
+            verdict_items.append(
+                f'<li class="v-rank">{icon("down")} أرخص من <bdi>{pct_rank}%</bdi> من المنتجات اللي بنعرض سعرها '
+                f'في القسم ({pop:,} منتج)<span class="rank-bar" aria-hidden="true">'
+                f'<i style="width:{pct_rank}%"></i></span></li>')
+        if drop:
+            verdict_items.append(
+                f'<li class="v-drop">{icon("down")} نزل <bdi>{money(drop[0])}</bdi> {c["cur"]} '
+                f'عن قراءة {ar_day(drop[1])}</li>')
+        verdict_items.append(
+            f'<li class="v-fresh">{icon("check")} آخر تحقق من السعر: {fresh_label(VERIFIED[sku])}</li>')
+        verdict = '<ul class="verdict">' + ''.join(verdict_items) + '</ul>'
         price_html = (f'<div class="purchase-value"><p class="priceline"><bdi>{money(price)}</bdi> '
-                      f'<small>{c["cur"]}</small>{old_html}</p>{badge}</div>'
-                      f'<p class="state">آخر تحقق من السعر: {fresh_label(VERIFIED[sku])}</p>{rank_html}{drop_html}')
+                      f'<small>{c["cur"]}</small>{old_html}</p>{badge}</div>{save_line}{verdict}')
     else:
         why = ('السعر ممكن يختلف حسب البائع. راجع السعر النهائي على صفحة نون.' if sku in MULTI
                else 'السعر مش متأكد منه دلوقتي. شوف السعر الحالي على صفحة نون.')
@@ -673,6 +710,7 @@ def product_page(cc, p, cat_items=None, hist=None):
       <p class="eyebrow">عند {esc(c['merchant'])}</p>
       {price_html}
       <a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={sku}&amp;cc={cc}">شوف المنتج على نون {icon('external')}</a>
+      <p class="hesitate">مش مستعجل؟ <button class="linkish" type="button" data-save-hint>احفظه</button> — بنسجّل السعر اللي شفته، ولما ترجع هتلاقي اللي نزل.</p>
       <p class="aff">لينك أفلييت، من غير زيادة في السعر عليك</p>
     </div>
     <p class="shop-note">{icon('check')} <span>الشراء والدفع والشحن عند نون. السعر النهائي هو اللي على صفحة المتجر.</span></p>
