@@ -52,10 +52,13 @@ def main():
         def small(u):
             return u if "?" in u else u + "?width=400"
         # a row carries a price only when the page may state one (read recently, single seller)
+        # index 8: the ISO date the price was last confirmed, empty when the public
+        # price is withheld, so a card can never print a date it cannot stand behind
         rows = [[pid(p[3]), p[0],
                  (p[1] if shows_price(pid(p[3])) else 0),
                  (p[2] if shows_discount(pid(p[3])) else 0),
-                 p[3], small(p[4]), p[5], (p[6] if len(p) > 6 else "noon")]
+                 p[3], small(p[4]), p[5], (p[6] if len(p) > 6 else "noon"),
+                 (VERIFIED.get(pid(p[3]), "") if shows_price(pid(p[3])) else "")]
                 for p in prods]
 
         def dump_pages(seq, folder):
@@ -85,7 +88,7 @@ def main():
                 write(out / "cat" / slug / f"{n}.json", items[i:i + CH])
             cat_meta.append({"n": name, "s": slug, "c": len(items), "p": n})
 
-        search = [[r[0], r[1], r[2], r[6]] for r in rows]
+        search = [[r[0], r[1], r[2], r[6], r[8]] for r in rows]
         write(out / "s.json", search)
         write(out / "meta.json", {
             "count": len(rows), "cats": cat_meta,

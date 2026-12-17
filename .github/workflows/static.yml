@@ -1,5 +1,8 @@
 name: static pages
 on:
+  schedule:
+    # rebuild every day so the price tiers advance on their own
+    - cron: '17 1 * * *'
   push:
     branches: [main]
     paths:

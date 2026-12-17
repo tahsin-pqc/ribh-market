@@ -71,7 +71,16 @@ COUNTRY = {
 }
 UPDATED = "2026-12-15"
 UPDATED_AR = "15 ديسمبر 2026"
-BUILD_DAY = datetime.date(2026, 12, 17)
+def _build_day():
+    """The day the tiers are measured against: the real Cairo date at build time."""
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.datetime.now(ZoneInfo("Africa/Cairo")).date()
+    except Exception:
+        return (datetime.datetime.utcnow() + datetime.timedelta(hours=2)).date()
+
+
+BUILD_DAY = _build_day()
 VERIFIED = {}      # sku -> "YYYY-MM-DD" of the last live read
 MONTHS_AR = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو",
              "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
@@ -258,7 +267,7 @@ def product_page(cc, p, cat_items=None, prev=None):
         "@context": "https://schema.org", "@type": "Product",
         "name": name, "image": [img], "description": desc, "sku": the_id,
     }
-    if not multi:
+    if has_price:
         ld["offers"] = {
             "@type": "Offer", "url": url, "price": money(price),
             "priceCurrency": "EGP" if cc == "eg" else "AED",
@@ -283,7 +292,9 @@ def product_page(cc, p, cat_items=None, prev=None):
             cards = "".join(
                 f'<a href="{rp}p/{cc}/{pid(x[3])}/">'
                 f'<img src="{esc(x[4] + ("&width=400" if "?" in x[4] else "?width=400"))}" '
-                f'alt="{esc(x[0])}" loading="lazy">{esc(short_title(x[0]))}<b>{money(x[1])} {c["cur"]}</b></a>'
+                f'alt="{esc(x[0])}" loading="lazy">{esc(short_title(x[0]))}<b>'
+                + (f'{money(x[1])} {c["cur"]}' if shows_price(pid(x[3])) else 'السعر عند المتجر')
+                + '</b></a>'
                 for x in near)
             rel = (f'<h2 class="rel-h">حاجات تانية من {esc(cat)}</h2>'
                    f'<p class="rel-p">أقرب {len(near)} منتج لسعره في نفس القسم، وكل واحد بيفتح على صفحته هنا.</p>'
@@ -292,7 +303,7 @@ def product_page(cc, p, cat_items=None, prev=None):
     me = the_id
     rank = next((i + 1 for i, x in enumerate(by_price) if pid(x[3]) == me), None)
     cheap_rows = []
-    for x in by_price[:5]:
+    for x in [y for y in by_price if shows_price(pid(y[3]))][:5]:
         o = round((1 - x[1] / x[2]) * 100) if (x[2] and x[2] > x[1] and shows_discount(pid(x[3]))) else 0
         on = ' class="on"' if pid(x[3]) == me else ''
         cheap_rows.append(
@@ -306,7 +317,7 @@ def product_page(cc, p, cat_items=None, prev=None):
              f'<p class="rel-p">أرخص {len(cheap_rows)} في قسم «{esc(cat)}» في كتالوج رِبح، من الأسعار اللي أكدناها من المتجر في آخر ٣ أيام.</p>'
              f'<ol class="cheaplist">{"".join(cheap_rows)}</ol>{pos}'
              f'<p class="note">الترتيب على أسعار كتالوجنا بس، مش على السوق كله.</p></section>')
-    share_text = f"{name}\n{url}" if multi else f"{name}\n{money(price)} {c['cur']}\n{url}"
+    share_text = f"{name}\n{money(price)} {c['cur']}\n{url}" if has_price else f"{name}\n{url}"
     share_href = "https://wa.me/?text=" + quote(share_text, safe="")
     hit_js = ('<script>(function(){var H="%sapi/hit?id=%s&cc=%s";'
               'function s(t){try{navigator.sendBeacon?navigator.sendBeacon(H+"&t="+t):fetch(H+"&t="+t,{keepalive:true})}catch(e){}}'
@@ -540,6 +551,7 @@ def trust_page(slug, title, desc, body):
 
 
 def best_page(cc, prods, ratings, n_top=100):
+    prods = [p for p in prods if shows_discount(pid(p[3]))]
     c = COUNTRY[cc]
     rp = "../"
     url = f"{BASE}/best/"
