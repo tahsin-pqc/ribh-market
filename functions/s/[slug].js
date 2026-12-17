@@ -189,6 +189,7 @@ export async function onRequestGet(context) {
   // Records written before expiry existed fall back to 30 days from creation.
   const exp = rec.exp || (rec.created ? new Date(Date.parse(rec.created) + 30 * 86400000).toISOString() : null);
   if (exp && Date.parse(exp) < Date.now()) return expired({ ...rec, exp }, slug);
+  rec = { ...rec, exp };
   return new Response(page(rec, slug, new URL(request.url).origin), {
     headers: {
       'content-type': 'text/html; charset=utf-8',
