@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F7F6F1">
+<title>اعمل متجرك في دقيقة — رِبح</title>
+<meta name="description" content="اكتب اسم متجرك، اختار لحد ٥ منتجات من كتالوج رِبح، واضغط زرار واحد. هيطلعلك لينك لصفحة متجر تجريبية باسمك وفيها منتجاتك بأسعار المتاجر. من غير تسجيل.">
+<link rel="canonical" href="https://rebh.pages.dev/demo">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="رِبح">
+<meta property="og:locale" content="ar_AR">
+<meta property="og:title" content="اعمل متجرك في دقيقة — رِبح">
+<meta property="og:description" content="اسم متجرك + ٥ منتجات من كتالوج رِبح = صفحة متجر جاهزة على لينك. نسخة تجريبية، من غير تسجيل.">
+<meta property="og:url" content="https://rebh.pages.dev/demo">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.demo-hero{padding:44px 0 8px}
+.demo-hero .eyebrow{color:var(--green);font-size:12px;letter-spacing:.1em;margin:0 0 14px}
+.demo-hero h1{font-family:var(--display);font-weight:700;font-size:clamp(30px,6.4vw,50px);line-height:1.2;margin:0 0 14px}
+.demo-hero .lede{color:var(--muted);font-size:16.5px;line-height:1.85;margin:0;max-width:66ch}
+.demo-tag{display:inline-flex;align-items:center;gap:8px;background:var(--gold-soft);color:#7A5A14;border-radius:999px;padding:6px 13px;font-size:12px;margin:0 0 16px}
+
+.builder{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:8px 20px 20px;margin:30px 0 8px}
+.step{padding:20px 0;border-bottom:1px solid var(--line)}
+.step:last-child{border-bottom:0;padding-bottom:8px}
+.step-h{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+.step-h .num{flex:0 0 auto;width:26px;height:26px;border-radius:50%;background:rgba(15,107,80,.09);color:var(--green-deep);font-size:13px;font-weight:600;display:grid;place-items:center}
+.step-h h2{font-size:16.5px;font-weight:600;margin:0}
+.step-h .counter{margin-inline-start:auto;font-size:12.5px;color:var(--muted)}
+
+.field-line{display:flex;gap:10px;align-items:center}
+#sname{width:100%;min-height:48px;border:1px solid var(--line-strong);border-radius:12px;background:#fff;padding:0 14px;font-size:16px;color:var(--ink)}
+#sname:focus{border-color:var(--green);outline:none}
+
+.seg{display:inline-flex;background:rgba(22,33,28,.05);border-radius:999px;padding:3px;margin:0 0 12px;gap:2px}
+.seg-b{border-radius:999px;padding:8px 18px;font-size:13.5px;color:var(--muted);transition:background .18s ease,color .18s ease}
+.seg-b[aria-pressed="true"]{background:#fff;color:var(--green-deep);font-weight:600;box-shadow:0 1px 3px rgba(22,33,28,.10)}
+
+.searchbox{display:flex;align-items:center;gap:9px;border:1px solid var(--line-strong);border-radius:12px;padding:0 13px;min-height:48px;background:#fff}
+.searchbox:focus-within{border-color:var(--green)}
+.searchbox input{flex:1;border:0;background:none;min-height:46px;font-size:16px;color:var(--ink);outline:none}
+.searchbox svg{flex:0 0 auto}
+
+.results{margin-top:10px;border:1px solid var(--line);border-radius:12px;overflow:hidden;max-height:340px;overflow-y:auto;background:#fff}
+.res{display:flex;align-items:center;gap:12px;width:100%;text-align:start;padding:11px 13px;border-bottom:1px solid var(--line);transition:background .15s ease}
+.res:last-child{border-bottom:0}
+.res:hover{background:rgba(15,107,80,.05)}
+.res-t{flex:1;font-size:14px;line-height:1.6;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.res-m{flex:0 0 auto;font-size:12px;color:var(--muted);white-space:nowrap}
+.res-plus{flex:0 0 auto;width:26px;height:26px;border-radius:50%;border:1px solid var(--line-strong);display:grid;place-items:center;color:var(--green);font-size:16px;line-height:1}
+.res[aria-disabled="true"]{opacity:.45}
+
+.picked{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.pchip{display:inline-flex;align-items:center;gap:8px;background:rgba(15,107,80,.07);border:1px solid rgba(15,107,80,.18);border-radius:999px;padding:7px 8px 7px 14px;font-size:13px;max-width:100%}
+.pchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:44ch}
+.pchip button{width:22px;height:22px;border-radius:50%;background:rgba(22,33,28,.07);color:var(--muted);display:grid;place-items:center;font-size:14px;line-height:1}
+
+.hint{font-size:12.5px;color:var(--muted);margin:10px 0 0;line-height:1.7}
+.hint.warn{color:#8a4b12}
+
+.go{width:100%;min-height:52px;border-radius:12px;background:var(--green);color:#fff;font-size:16px;font-weight:600;transition:background .18s ease,opacity .18s ease}
+.go:hover:not(:disabled){background:var(--green-deep)}
+.go:disabled{opacity:.42;cursor:not-allowed}
+#status{margin:12px 0 0;font-size:13.5px;color:var(--muted);min-height:22px}
+#status.err{color:#a3321c}
+#status.ok{color:var(--green-deep)}
+
+.how{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));margin:34px 0 6px}
+.how div{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.how b{display:block;font-size:14.5px;margin:0 0 6px;color:var(--green-deep)}
+.how p{margin:0;font-size:13.5px;color:var(--muted);line-height:1.75}
+
+.fine{margin:26px 0 40px;background:var(--paper);border:1px solid var(--line);border-inline-start:3px solid var(--gold);border-radius:14px;padding:15px 17px;font-size:14px;line-height:1.8}
+.fine b{color:var(--green-deep)}
+
+.examples{margin:30px 0 6px}
+.examples h2{font-family:var(--display);font-size:24px;margin:0 0 6px}
+.examples p{color:var(--muted);font-size:14px;margin:0 0 14px}
+.ex-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.ex-grid a{display:block;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:15px 17px;transition:transform .18s ease,border-color .18s ease}
+.ex-grid a:hover{transform:translateY(-2px);border-color:var(--line-strong)}
+.ex-grid b{display:block;font-size:15px;margin:0 0 4px;color:var(--ink)}
+.ex-grid span{font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header class="top"><div class="top-in">
+  <a class="brand" href="/"><b>رِبح</b><span>سوق مختار</span></a>
+  <nav class="countries" aria-label="البلد"><a href="/">السوق</a><a href="/demo" aria-current="page">اعمل متجرك</a></nav>
+</div></header>
+
+<main>
+<div class="wrap">
+  <section class="demo-hero">
+    <p class="demo-tag">نسخة تجريبية · من غير تسجيل ولا إيميل</p>
+    <h1>اعمل متجرك في دقيقة.</h1>
+    <p class="lede">اكتب اسم متجرك، اختار لحد ٥ منتجات من كتالوج رِبح — أكتر من ١٨ ألف منتج حقيقي بأسعار المتاجر وصورها — واضغط زرار واحد. هيطلعلك لينك لصفحة متجر باسمك وفيها منتجاتك، بنفس شكل رِبح.</p>
+  </section>
+
+  <section class="builder" id="builder">
+    <div class="step">
+      <div class="step-h"><span class="num">١</span><h2>اسم المتجر</h2></div>
+      <div class="field-line"><input id="sname" maxlength="40" placeholder="مثال: متجر نور" autocomplete="off" aria-label="اسم المتجر"></div>
+      <p class="hint" id="name-hint">الاسم ده هو اللي هيظهر في أول صفحة المتجر.</p>
+    </div>
+
+    <div class="step">
+      <div class="step-h"><span class="num">٢</span><h2>اختار منتجاتك</h2><span class="counter" id="counter">٠ من ٥</span></div>
+      <div class="seg" role="group" aria-label="البلد">
+        <button type="button" class="seg-b" data-cc="eg" aria-pressed="true">مصر</button>
+        <button type="button" class="seg-b" data-cc="ae" aria-pressed="false">الإمارات</button>
+      </div>
+      <div class="searchbox">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6C736B" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg>
+        <input id="q" type="search" placeholder="دوّر على منتج… (سماعة، مكياج، شنطة)" autocomplete="off" aria-label="بحث في الكتالوج">
+      </div>
+      <div class="results" id="results" hidden></div>
+      <p class="hint" id="search-hint">بنجهز الكتالوج…</p>
+      <div class="picked" id="picked"></div>
+    </div>
+
+    <div class="step">
+      <div class="step-h"><span class="num">٣</span><h2>طلع المتجر</h2></div>
+      <button type="button" id="go" class="go" disabled>اعمل المتجر</button>
+      <p id="status">اكتب اسم المتجر واختار منتج واحد على الأقل.</p>
+    </div>
+  </section>
+
+  <section class="how">
+    <div><b>منتجات حقيقية، مش قوالب</b><p>كل منتج في الكتالوج موجود على متجر حقيقي، بصورته وسعره اللي على المتجر.</p></div>
+    <div><b>لينك على طول</b><p>صفحة المتجر بتتفتح على لينك خاص بيك، بعنوان ووصف وصورة مشاركة.</p></div>
+    <div><b>عرض بس، مش بيع</b><p>المتجر التجريبي مش بياخد أوردرات ولا فلوس. عشان كده مش محتاج تسجل ولا تحط بياناتك.</p></div>
+  </section>
+
+  <section class="examples" id="examples" hidden>
+    <h2>متاجر اتعملت بالطريقة دي</h2>
+    <p>تلاتة عملناهم هنا كمثال، عشان تشوف الشكل قبل ما تعمل متجرك.</p>
+    <div class="ex-grid" id="ex-grid"></div>
+  </section>
+
+  <section class="fine">
+    <b>المتجر ده تجريبي.</b> الصفحة اللي بتطلعلك عرض للمتجر، مش متجر شغّال: مفيش سلة، مفيش دفع، ومفيش أوردرات. المنتجات والأسعار بتتقرا من المتاجر الأصلية زي ما هي، والسعر ممكن يتغير عند المتجر في أي وقت.
+  </section>
+</div>
+</main>
+
+<footer class="foot"><div class="wrap">
+  <div class="row"><b>رِبح</b><span>سوق بيجمع منتجات من متاجر حقيقية، وكل منتج بيوديك على صفحته عند المتجر. مش بنبيع ومش بنشحن.</span></div>
+  <div class="row"><b>الموقع</b><span><a href="/about/">من نحن</a> · <a href="/privacy/">سياسة الخصوصية</a> · <a href="/terms/">شروط الاستخدام</a> · <a href="/contact/">تواصل</a></span></div>
+</div></footer>
+
+<script>
+(function () {
+  var CUR = { eg: 'ج.م', ae: 'د.إ' };
+  var MAX = 5;
+  var state = { cc: 'eg', picked: [], index: null, loading: null, q: '' };
+
+  var elName = document.getElementById('sname');
+  var elQ = document.getElementById('q');
+  var elRes = document.getElementById('results');
+  var elHint = document.getElementById('search-hint');
+  var elPicked = document.getElementById('picked');
+  var elCounter = document.getElementById('counter');
+  var elGo = document.getElementById('go');
+  var elStatus = document.getElementById('status');
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function nf(n) {
+    var v = Number(n);
+    if (!isFinite(v)) return '';
+    var parts = v.toFixed(2).replace(/\.00$/, '').split('.');
+    return parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (parts[1] ? '.' + parts[1] : '');
+  }
+  function norm(s) {
+    return String(s || '').toLowerCase()
+      .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+      .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')
+      .replace(/\u0649/g, '\u064A')
+      .replace(/\u0629/g, '\u0647')
+      .replace(/\u0624/g, '\u0648')
+      .replace(/\u0626/g, '\u064A')
+      .replace(/\s+/g, ' ').trim();
+  }
+
+  function load(cc) {
+    if (state.index) return Promise.resolve(state.index);
+    if (state.loading) return state.loading;
+    elHint.textContent = 'بنجهز الكتالوج…';
+    state.loading = fetch('/data/' + cc + '/s.json')
+      .then(function (r) { if (!r.ok) throw new Error('x'); return r.json(); })
+      .then(function (rows) {
+        var out = rows.map(function (r) { return { id: r[0], title: r[1], price: r[2], cat: r[3], n: norm(r[1]) }; });
+        state.index = out;
+        state.loading = null;
+        elHint.textContent = 'الكتالوج جاهز: ' + nf(out.length) + ' منتج. اكتب أي حاجة واختار.';
+        return out;
+      })
+      .catch(function () {
+        state.loading = null;
+        elHint.textContent = 'مش قادر أجيب الكتالوج دلوقتي. جرّب تعمل تحديث للصفحة.';
+        throw new Error('index');
+      });
+    return state.loading;
+  }
+
+  function renderResults() {
+    var q = norm(state.q);
+    if (!state.index || q.length < 2) { elRes.hidden = true; elRes.innerHTML = ''; return; }
+    var hits = [];
+    for (var i = 0; i < state.index.length && hits.length < 40; i++) {
+      if (state.index[i].n.indexOf(q) > -1) hits.push(state.index[i]);
+    }
+    hits.sort(function (a, b) { return (b.n.indexOf(q) === 0) - (a.n.indexOf(q) === 0); });
+    hits = hits.slice(0, 15);
+    if (!hits.length) {
+      elRes.innerHTML = '<div class="res" aria-disabled="true"><span class="res-t">مفيش نتايج للكلمة دي. جرّب كلمة تانية.</span></div>';
+      elRes.hidden = false;
+      return;
+    }
+    elRes.innerHTML = hits.map(function (h) {
+      var taken = state.picked.some(function (p) { return p.id === h.id; });
+      var full = state.picked.length >= MAX;
+      return '<button type="button" class="res" data-id="' + esc(h.id) + '" aria-disabled="' + (taken || full) + '">' +
+        '<span class="res-t">' + esc(h.title) + '</span>' +
+        '<span class="res-m">' + nf(h.price) + ' ' + CUR[state.cc] + (h.cat ? ' · ' + esc(h.cat) : '') + '</span>' +
+        '<span class="res-plus">' + (taken ? '✓' : '+') + '</span></button>';
+    }).join('');
+    elRes.hidden = false;
+  }
+
+  function renderPicked() {
+    elCounter.textContent = state.picked.length + ' من ' + MAX;
+    elPicked.innerHTML = state.picked.map(function (p) {
+      return '<span class="pchip"><span>' + esc(p.title) + '</span><button type="button" data-remove="' + esc(p.id) + '" aria-label="شيل">×</button></span>';
+    }).join('');
+    updateGo();
+    if (!elRes.hidden) renderResults();
+  }
+
+  function updateGo() {
+    var ok = elName.value.trim().length > 0 && state.picked.length > 0;
+    elGo.disabled = !ok;
+    if (!elStatus.classList.contains('err') && !elStatus.classList.contains('ok')) {
+      elStatus.textContent = ok
+        ? 'جاهز. اضغط الزرار وهنعملك المتجر.'
+        : 'اكتب اسم المتجر واختار منتج واحد على الأقل.';
+    }
+  }
+
+  elName.addEventListener('input', updateGo);
+
+  document.querySelectorAll('.seg-b').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var cc = b.dataset.cc;
+      if (cc === state.cc) return;
+      state.cc = cc;
+      document.querySelectorAll('.seg-b').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      state.index = null;
+      state.picked = [];
+      renderPicked();
+      load(cc).then(renderResults).catch(function () {});
+    });
+  });
+
+  elQ.addEventListener('input', function () {
+    state.q = elQ.value;
+    load(state.cc).then(renderResults).catch(function () {});
+  });
+  elQ.addEventListener('focus', function () { load(state.cc).then(renderResults).catch(function () {}); });
+
+  elRes.addEventListener('click', function (e) {
+    var b = e.target.closest('.res');
+    if (!b || !b.dataset.id) return;
+    if (b.getAttribute('aria-disabled') === 'true') return;
+    var row = state.index.find(function (r) { return r.id === b.dataset.id; });
+    if (!row) return;
+    if (state.picked.length >= MAX) return;
+    state.picked.push({ id: row.id, title: row.title });
+    elQ.value = '';
+    state.q = '';
+    renderPicked();
+    elQ.focus();
+  });
+
+  elPicked.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-remove]');
+    if (!b) return;
+    state.picked = state.picked.filter(function (p) { return p.id !== b.dataset.remove; });
+    renderPicked();
+  });
+
+  elGo.addEventListener('click', function () {
+    if (elGo.disabled) return;
+    var name = elName.value.trim();
+    if (!name || !state.picked.length) return;
+    elGo.disabled = true;
+    elStatus.className = '';
+    elStatus.textContent = 'بنجهز متجرك… بنقرا المنتجات من المتاجر ونتأكد إن صورها وصفحاتها شغالة.';
+    fetch('/api/store', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: name, cc: state.cc, ids: state.picked.map(function (p) { return p.id; }) })
+    }).then(function (r) {
+      return r.json().then(function (j) { return { ok: r.ok, body: j }; });
+    }).then(function (res) {
+      if (!res.ok || !res.body || !res.body.slug) {
+        throw new Error((res.body && res.body.error) || 'حصلت مشكلة ومقدرتش أعمل المتجر.');
+      }
+      elStatus.className = 'ok';
+      elStatus.textContent = 'تمام. بنفتح متجرك…';
+      window.location.href = '/s/' + res.body.slug;
+    }).catch(function (err) {
+      elStatus.className = 'err';
+      elStatus.textContent = err.message || 'حصلت مشكلة ومقدرتش أعمل المتجر. جرّب تاني.';
+      elGo.disabled = false;
+    });
+  });
+
+  // Start reading the catalogue straight away: the search is the whole demo.
+  load(state.cc).then(renderResults).catch(function () {});
+})();
+</script>
+</body>
+</html>
