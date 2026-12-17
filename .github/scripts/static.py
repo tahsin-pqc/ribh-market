@@ -684,7 +684,9 @@ def all_page(cc, cat, items):
     title = "كل منتجات " + cat + " في " + c["name"] + " — قائمة نصية | رِبح"
     desc = ("قائمة نصية بكل منتجات قسم " + cat + " عند " + c["merchant"]
             + "، بالاسم والكود، من غير صور ولا أسعار. السعر على صفحة كل منتج.")
-    out = head(title, desc, url, "", "", cc=cc, rp=rp, active=slug)
+    # a crawl surface, not a landing page: walk the links, do not index the list
+    robots = '<meta name="robots" content="noindex, follow">'
+    out = head(title, desc, url, "", robots, cc=cc, rp=rp, active=slug)
     lis = "".join(
         '<li><a href="' + rp + "p/" + cc + "/" + pid(p[3]) + '/" dir="auto">' + esc(p[0])
         + '</a> <span class="sku">' + esc(pid(p[3])) + "</span></li>" for p in rows)
