@@ -104,13 +104,13 @@
 
   <section class="builder" id="builder">
     <div class="step">
-      <div class="step-h"><span class="num">١</span><h2>اسم المتجر</h2></div>
+      <div class="step-h"><span class="num">1</span><h2>اسم المتجر</h2></div>
       <div class="field-line"><input id="sname" maxlength="40" placeholder="مثال: متجر نور" autocomplete="off" aria-label="اسم المتجر"></div>
       <p class="hint" id="name-hint">الاسم ده هو اللي هيظهر في أول صفحة المتجر.</p>
     </div>
 
     <div class="step">
-      <div class="step-h"><span class="num">٢</span><h2>اختار منتجاتك</h2><span class="counter" id="counter">٠ من ٥</span></div>
+      <div class="step-h"><span class="num">2</span><h2>اختار منتجاتك</h2><span class="counter" id="counter">0 من 5</span></div>
       <div class="seg" role="group" aria-label="البلد">
         <button type="button" class="seg-b" data-cc="eg" aria-pressed="true">مصر</button>
         <button type="button" class="seg-b" data-cc="ae" aria-pressed="false">الإمارات</button>
@@ -125,7 +125,7 @@
     </div>
 
     <div class="step">
-      <div class="step-h"><span class="num">٣</span><h2>طلع المتجر</h2></div>
+      <div class="step-h"><span class="num">3</span><h2>طلع المتجر</h2></div>
       <button type="button" id="go" class="go" disabled>اعمل المتجر</button>
       <p id="status">اكتب اسم المتجر واختار منتج واحد على الأقل.</p>
     </div>
@@ -285,8 +285,6 @@
     if (!row) return;
     if (state.picked.length >= MAX) return;
     state.picked.push({ id: row.id, title: row.title });
-    elQ.value = '';
-    state.q = '';
     renderPicked();
     elQ.focus();
   });
