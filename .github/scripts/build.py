@@ -39,6 +39,11 @@ def home(cc, name, folder, products):
     canonical = BASE + '/' + folder
     ogimg = f'<meta property="og:image" content="{esc(products[0][4])}">' if products else ''
     header = market_header(rp, cc, cats, local=bool(count))
+    ldjson = ('<script type="application/ld+json">' + json.dumps({"@context": "https://schema.org", "@graph": [
+        {"@type": "WebSite", "name": "رِبح", "url": BASE + "/", "inLanguage": "ar"},
+        {"@type": "Organization", "name": "رِبح", "url": BASE + "/", "logo": BASE + "/assets/favicon.svg",
+         "description": "دليل تسوّق لمنتجات نون في مصر والإمارات، بأسعار المتجر وتاريخ آخر تحقق."}]},
+        ensure_ascii=False).replace('<', '\\u003c') + '</script>')
     out = f'''<!doctype html><html lang="ar" dir="rtl"><head>
 <meta name="google-site-verification" content="2UKWfm1voA5ANZrSbdiVSGdPwpEZbdiHe5QzF3QvneQ">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -49,6 +54,7 @@ def home(cc, name, folder, products):
 <meta property="og:type" content="website"><meta property="og:site_name" content="رِبح">
 <meta property="og:locale" content="ar_AR"><meta property="og:title" content="{title}"><meta property="og:description" content="{desc}">
 <meta property="og:url" content="{canonical}">{ogimg}
+<link rel="alternate" type="application/atom+xml" title="رِبح — عروض" href="{BASE}/feed.xml">{ldjson}
 <link rel="icon" href="{rp}assets/favicon.svg"><link rel="stylesheet" href="{rp}assets/style.css">
 </head><body>{header}<main id="main">'''
     if not count:

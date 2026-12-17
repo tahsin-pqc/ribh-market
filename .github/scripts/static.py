@@ -126,6 +126,75 @@ def price_label(sku):
     """What a card or list may say about the price."""
     return tier_of(sku) < 3 and sku not in MULTI
 
+
+CAT_PER_PAGE = 24  # cards per static category page; every product gets an internal link
+
+
+def cat_sorted(items):
+    """The order the category page has always shown: priced first, cheapest first."""
+    return sorted(items, key=lambda p: (not shows_price(pid(p[3])),
+                                        p[1] if shows_price(pid(p[3])) else 0))
+
+
+def pager(cc, slug, page, pages, rp):
+    """Plain links to the other pages of the category, so a crawler can walk them."""
+    if pages <= 1:
+        return ""
+    base = rp + "c/" + cc + "/" + slug + "/"
+
+    def link(n, label, cls="", rel=""):
+        href = base if n == 1 else base + str(n) + "/"
+        attrs = ' rel="' + rel + '"' if rel else ""
+        if n == page:
+            attrs += ' aria-current="page"'
+        klass = "page-link" + (" " + cls if cls else "")
+        return '<a class="' + klass + '" href="' + href + '"' + attrs + ">" + label + "</a>"
+
+    parts = []
+    if page > 1:
+        parts.append(link(page - 1, "الصفحة اللي فاتت", "prev", "prev"))
+    last = 0
+    for n in sorted({1, pages, page - 1, page, page + 1}):
+        if not 1 <= n <= pages:
+            continue
+        if n - last > 1:
+            parts.append('<span class="page-gap" aria-hidden="true">…</span>')
+        parts.append(link(n, str(n)))
+        last = n
+    if page < pages:
+        parts.append(link(page + 1, "الصفحة اللي جاية", "next", "next"))
+    return '<nav class="pager" aria-label="صفحات القسم">' + "".join(parts) + "</nav>"
+
+
+def feed_xml(rows, n=100):
+    """Atom feed of the catalogue: something an aggregator or a bot can follow."""
+    stamp = BUILD_DAY.isoformat() + "T09:00:00+02:00"
+    out = ['<?xml version="1.0" encoding="utf-8"?>',
+           '<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="ar">',
+           "<title>رِبح — منتجات وعروض من نون</title>",
+           '<link href="' + BASE + '/feed.xml" rel="self"/>',
+           '<link href="' + BASE + '/"/>',
+           "<id>" + BASE + "/</id>",
+           "<updated>" + stamp + "</updated>",
+           "<author><name>رِبح</name></author>"]
+    for cc, p in rows[:n]:
+        c = COUNTRY[cc]
+        sku = pid(p[3])
+        url = BASE + "/p/" + cc + "/" + sku + "/"
+        day = VERIFIED.get(sku) or BUILD_DAY.isoformat()
+        price = money(p[1]) + " " + c["cur"] if p[1] and shows_price(sku) else "السعر عند المتجر"
+        summary = p[0] + " — " + price + " عند " + c["merchant"] + "."
+        out += ["<entry>",
+                "<title>" + esc(p[0]) + "</title>",
+                '<link href="' + url + '"/>',
+                "<id>" + url + "</id>",
+                "<updated>" + day + "T09:00:00+02:00</updated>",
+                "<summary>" + esc(summary) + "</summary>",
+                '<category term="' + esc(p[5]) + '"/>',
+                "</entry>"]
+    out.append("</feed>")
+    return "\n".join(out)
+
 CSS = ('<link rel="stylesheet" href="{rp}assets/style.css">\n'
        '<link rel="stylesheet" href="{rp}assets/static.css">')
 
@@ -330,6 +399,7 @@ def head(title, desc, canonical, image, extra="", p="../", og_type="website", cc
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#102820">
 <link rel="icon" href="{rp}assets/favicon.svg">
+<link rel="alternate" type="application/atom+xml" title="رِبح — عروض" href="{BASE}/feed.xml">
 {CSS.format(rp=rp)}
 {extra}
 </head>
@@ -377,6 +447,11 @@ def product_page(cc, p, cat_items=None, prev=None):
                if display != name else '')
     public_price = f"{money(price)} {c['cur']}" if has_price else ""
     title = f"{name} · {public_price} | رِبح" if has_price else f"{name} | رِبح"
+    crumb = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "سوق " + c["name"], "item": BASE + "/" + c["path"]},
+        {"@type": "ListItem", "position": 2, "name": cat, "item": BASE + "/c/" + cc + "/" + cat_slug + "/"},
+        {"@type": "ListItem", "position": 3, "name": display}]}
+    extra += '<script type="application/ld+json">' + json.dumps(crumb, ensure_ascii=False).replace('<', '\\u003c') + '</script>'
     out = head(title, desc, url, large, extra, og_type="product", cc=cc, rp=rp, active=cat_slug)
     related = [x for x in (cat_items or []) if x[3] != href]
     if has_price:
@@ -423,24 +498,57 @@ def product_page(cc, p, cat_items=None, prev=None):
     return out + FOOT.replace("{rp}", rp), url
 
 
-def category_page(cc, cat, items, n_all):
+def category_page(cc, cat, items, n_all, page=1):
     c = COUNTRY[cc]
-    rp = "../../../"
     slug = SLUG.get(cat, "all")
-    url = f"{BASE}/c/{cc}/{slug}/"
+    ordered = cat_sorted(items)
+    pages = max(1, -(-len(ordered) // CAT_PER_PAGE))
+    page = max(1, min(page, pages))
+    first = BASE + "/c/" + cc + "/" + slug + "/"
+    url = first if page == 1 else first + str(page) + "/"
+    rp = "../../../" if page == 1 else "../../../../"
     other = COUNTRY[cc]["other"]
-    hreflang = f'<link rel="alternate" hreflang="ar-{cc.upper()}" href="{url}">'
+    links = '<link rel="alternate" hreflang="ar-' + cc.upper() + '" href="' + first + '">'
     if HAVE.get(other) and cat in HAVE[other]:
-        hreflang += f'\n<link rel="alternate" hreflang="ar-{other.upper()}" href="{BASE}/c/{other}/{slug}/">'
-        hreflang += f'\n<link rel="alternate" hreflang="x-default" href="{BASE}/c/eg/{slug}/">'
-    visible = sorted(items, key=lambda p: (not shows_price(pid(p[3])), p[1] if shows_price(pid(p[3])) else 0))[:24]
-    title = f"{cat} في {c['name']} | رِبح"
-    desc = f"اتفرّج على منتجات {cat} من {c['merchant']}. الشراء عند المتجر نفسه."
+        links += '\n<link rel="alternate" hreflang="ar-' + other.upper() + '" href="' + BASE + '/c/' + other + '/' + slug + '/">'
+        links += '\n<link rel="alternate" hreflang="x-default" href="' + BASE + '/c/eg/' + slug + '/">'
+    if page > 1:
+        prev_url = first if page == 2 else first + str(page - 1) + "/"
+        links += '\n<link rel="prev" href="' + prev_url + '">'
+    if page < pages:
+        links += '\n<link rel="next" href="' + first + str(page + 1) + '/">'
+    visible = ordered[(page - 1) * CAT_PER_PAGE: page * CAT_PER_PAGE]
+    title = (cat + " في " + c["name"] + " | رِبح" if page == 1
+             else cat + " في " + c["name"] + " — صفحة " + str(page) + " | رِبح")
+    desc = ("اتفرّج على منتجات " + cat + " من " + c["merchant"] + ". الشراء عند المتجر نفسه." if page == 1
+            else "صفحة " + str(page) + " من قسم " + cat + ": " + format(n_all, ",") + " منتج من " + c["merchant"] + ". الشراء عند المتجر نفسه.")
+    ld = [{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+              {"@type": "ListItem", "position": 1, "name": "سوق " + c["name"], "item": BASE + "/" + c["path"]},
+              {"@type": "ListItem", "position": 2, "name": cat, "item": first}]},
+          {"@context": "https://schema.org", "@type": "ItemList", "itemListElement": [
+              {"@type": "ListItem", "position": i + 1, "url": BASE + "/p/" + cc + "/" + pid(p[3]) + "/"}
+              for i, p in enumerate(visible)]}]
+    extra = links + '\n<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace('<', '\\u003c') + '</script>'
     cards = ''.join(card_html(p, cc, rp) for p in visible)
-    out = head(title, desc, url, visible[0][4] if visible else '', hreflang, cc=cc, rp=rp, active=slug)
-    pages = max(1, -(-n_all // 192))
+    out = head(title, desc, url, visible[0][4] if visible else '', extra, cc=cc, rp=rp, active=slug)
+    market = '<a href="' + rp + c["path"] + '">سوق ' + c["name"] + '</a>'
+    if page == 1:
+        crumb = '<p class="crumb">' + market + ' <span aria-hidden="true">‹</span> ' + esc(cat) + '</p>'
+    else:
+        crumb = ('<p class="crumb">' + market + ' <span aria-hidden="true">‹</span> '
+                 + '<a href="' + first + '">' + esc(cat) + '</a> <span aria-hidden="true">‹</span> صفحة ' + str(page) + '</p>')
+    pgh = pager(cc, slug, page, pages, rp)
+    if page > 1:
+        out += ('<div class="wrap browse-shell">' + crumb
+                + '<div class="page-heading"><p class="eyebrow">صفحة ' + str(page) + ' من ' + str(pages) + '</p>'
+                + '<h1>' + esc(cat) + '</h1><p>منتجات من ' + esc(c["merchant"]) + '. لو السعر مش متأكدين منه، هتلاقيه عند المتجر.</p></div>'
+                + '<section aria-label="منتجات القسم"><div class="catalog-tools"><p><bdi>'
+                + format(n_all, ",") + '</bdi> منتج في القسم</p></div>'
+                + '<div class="grid">' + cards + '</div>' + pgh
+                + '<p class="note"><a href="' + first + '">ارجع للقسم كامل مع الفلترة والترتيب</a></p></section></div>')
+        return out + FOOT.replace("{rp}", rp), url
     out += f'''<div class="wrap browse-shell" data-catalog="category" data-base="{rp}data/{cc}/cat/{slug}/" data-page-base="{rp}p/{cc}/" data-cc="{cc}" data-pages="{pages}" data-total="{n_all}">
-<p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> <span aria-hidden="true">‹</span> {esc(cat)}</p>
+{crumb}
 <div class="page-heading">
   <p class="eyebrow">تسوّق حسب القسم</p>
   <h1>{esc(cat)}</h1>
@@ -459,6 +567,7 @@ def category_page(cc, cat, items, n_all):
 </div>
 <div class="grid" id="grid">{cards}</div>
 <div class="more-wrap" hidden><button class="more" id="more" type="button">شوف منتجات أكتر {icon('arrow')}</button></div>
+{pgh}
 </section>
 </div><script src="{rp}assets/app.js" defer></script>'''
     return out + FOOT.replace("{rp}", rp), url
@@ -478,6 +587,11 @@ def deals_page(cc, prods, n_top=48, best=False):
     alt = '' if best else '\n'.join(
         f'<link rel="alternate" hreflang="{lang}" href="{BASE}/deals/{key}/">'
         for lang, key in (("ar-EG", "eg"), ("ar-AE", "ae"), ("x-default", "eg")))
+    if top:
+        ilist = {"@context": "https://schema.org", "@type": "ItemList", "itemListElement": [
+            {"@type": "ListItem", "position": i + 1, "url": BASE + "/p/" + cc + "/" + pid(p[3]) + "/"}
+            for i, p in enumerate(top)]}
+        alt += '\n<script type="application/ld+json">' + json.dumps(ilist, ensure_ascii=False).replace('<', '\\u003c') + '</script>'
     out = head(title, desc, url, top[0][4] if top else '', alt, cc=cc, rp=rp, active='best' if best else 'deals')
     cards = (f'<div class="grid">{"".join(card_html(p, cc, rp) for p in top)}</div>' if top else
              f'<div class="empty"><h2>مفيش خصومات اتأكدنا منها دلوقتي</h2><p>الصفحة دي بتعرض بس الخصومات اللي اتأكدنا منها في آخر ٣ أيام.</p><a href="{rp}{c["path"]}">اتفرّج على كل المنتجات {icon("arrow")}</a></div>')
@@ -556,6 +670,7 @@ def best_page(cc, prods, n_top=100):
 
 def main():
     urls = []
+    all_rows = []
     for cc in ("eg", "ae"):
         f0 = DATA / f"{cc}.json"
         if f0.exists():
@@ -568,6 +683,7 @@ def main():
         MULTI.update(d.get("multiseller", []))
         VERIFIED.update(d.get("verified", {}))
         prods = d["products"]
+        all_rows.extend((cc, p) for p in prods)
         by_cat = {}
         for p in prods:
             by_cat.setdefault(p[5], []).append(p)
@@ -586,11 +702,14 @@ def main():
         outd.write_text(body, "utf-8")
         urls.append(durl)
         for cat, items in by_cat.items():
-            body, url = category_page(cc, cat, items, len(items))
-            out = ROOT / "c" / cc / SLUG.get(cat, "all") / "index.html"
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_text(body, "utf-8")
-            urls.append(url)
+            folder = ROOT / "c" / cc / SLUG.get(cat, "all")
+            n_pages = max(1, -(-len(items) // CAT_PER_PAGE))
+            for page in range(1, n_pages + 1):
+                body, url = category_page(cc, cat, items, len(items), page)
+                out = folder / "index.html" if page == 1 else folder / str(page) / "index.html"
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_text(body, "utf-8")
+                urls.append(url)
         for p in prods:
             body, url = product_page(cc, p, by_cat.get(p[5]), prev_prices)
             out = ROOT / "p" / cc / pid(p[3]) / "index.html"
@@ -610,14 +729,22 @@ def main():
         outd.parent.mkdir(parents=True, exist_ok=True)
         outd.write_text(body_html, "utf-8")
         urls.append(turl)
+    today = BUILD_DAY.isoformat()
     sm = ['<?xml version="1.0" encoding="UTF-8"?>',
           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-          f"<url><loc>{BASE}/</loc><lastmod>{UPDATED}</lastmod><priority>1.0</priority></url>",
-          f"<url><loc>{BASE}/ae/</loc><lastmod>{UPDATED}</lastmod><priority>1.0</priority></url>"]
+          f"<url><loc>{BASE}/</loc><lastmod>{today}</lastmod><priority>1.0</priority></url>",
+          f"<url><loc>{BASE}/ae/</loc><lastmod>{today}</lastmod><priority>1.0</priority></url>"]
     for u in urls:
-        sm.append(f"<url><loc>{u}</loc><lastmod>{UPDATED}</lastmod></url>")
+        # a product page is only "changed" when its price was actually re-read
+        mod = today
+        if u.startswith(BASE + "/p/"):
+            mod = VERIFIED.get(u.rstrip("/").rsplit("/", 1)[-1], today)
+        sm.append(f"<url><loc>{u}</loc><lastmod>{mod}</lastmod></url>")
     sm.append("</urlset>")
     (ROOT / "sitemap.xml").write_text("\n".join(sm), "utf-8")
+    feed_rows = sorted(all_rows, key=lambda r: (bool(shows_discount(pid(r[1][3]))),
+                                                VERIFIED.get(pid(r[1][3]), ""), r[1][1] or 0), reverse=True)
+    (ROOT / "feed.xml").write_text(feed_xml(feed_rows), "utf-8")
     (ROOT / "404.html").write_text(NF_HTML, "utf-8")
     (ROOT / "top").mkdir(parents=True, exist_ok=True)
     (ROOT / "top" / "index.html").write_text(TOP_HTML, "utf-8")

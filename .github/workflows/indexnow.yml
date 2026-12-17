@@ -1,0 +1,42 @@
+name: indexnow
+
+# Tells Bing, Yandex, Seznam and Naver which pages changed. No account, no token.
+# A page is only submitted when its file actually changed in a commit.
+
+on:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: ["static pages"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      full:
+        description: 'Submit every URL in sitemap.xml'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: indexnow
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.actor != 'github-actions[bot]') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
+      - name: submit changed urls
+        env:
+          FULL: ${{ inputs.full }}
+          BASE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.event.after }}
+        run: python3 .github/scripts/indexnow.py
