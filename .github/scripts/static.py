@@ -664,8 +664,44 @@ def category_page(cc, cat, items, n_all, page=1):
 {pager_html}
 <div class="more-wrap" hidden><button class="more" id="more" type="button">شوف منتجات أكتر {icon('arrow')}</button></div>
 </section>
+<p class="plain-link"><a href="{rp}all/{cc}/{slug}/">قائمة نصية بكل منتجات القسم</a> <span>— كل الأسماء والروابط في صفحة واحدة، من غير صور</span></p>
 </div><script src="{rp}assets/app.js" defer></script>'''
     return out + FOOT.replace("{rp}", rp), url
+
+
+def all_page(cc, cat, items):
+    """A plain text index of one department: every product as a link, no images, no prices.
+
+    This exists so a crawler can reach every product page from a category in one
+    hop without shipping 486 cards. It is deliberately not a shopping page.
+    """
+    c = COUNTRY[cc]
+    slug = SLUG.get(cat, "all")
+    url = BASE + "/all/" + cc + "/" + slug + "/"
+    rp = "../../../"
+    cat_url = rp + "c/" + cc + "/" + slug + "/"
+    rows = sorted(items, key=lambda p: (p[0] or ""))
+    title = "كل منتجات " + cat + " في " + c["name"] + " — قائمة نصية | رِبح"
+    desc = ("قائمة نصية بكل منتجات قسم " + cat + " عند " + c["merchant"]
+            + "، بالاسم والكود، من غير صور ولا أسعار. السعر على صفحة كل منتج.")
+    out = head(title, desc, url, "", "", cc=cc, rp=rp, active=slug)
+    lis = "".join(
+        '<li><a href="' + rp + "p/" + cc + "/" + pid(p[3]) + '/" dir="auto">' + esc(p[0])
+        + '</a> <span class="sku">' + esc(pid(p[3])) + "</span></li>" for p in rows)
+    out += ('<div class="wrap single">'
+            '<p class="crumb"><a href="' + rp + c["path"] + '">سوق ' + c["name"]
+            + '</a> <span aria-hidden="true">‹</span> <a href="' + cat_url + '">' + esc(cat)
+            + '</a> <span aria-hidden="true">‹</span> قائمة نصية</p>'
+            '<div class="page-heading"><div class="ph-main"><p class="eyebrow">قائمة نصية</p>'
+            '<h1>كل منتجات ' + esc(cat) + '</h1></div>'
+            '<p class="heading-meta"><bdi>' + format(len(rows), ",") + '</bdi> منتج · من غير صور ولا أسعار</p></div>'
+            '<p class="lead">دي قائمة نصية بأسماء المنتجات وروابطها، عشان توصل لأي منتج بسرعة. '
+            'مش صفحة عرض: مفيش صور ولا أسعار هنا، والسعر وآخر تاريخ تحقق تلاقيهم على صفحة المنتج نفسه.</p>'
+            '<ul class="plain-index">' + lis + '</ul>'
+            '<p class="note"><a href="' + cat_url + '">ارجع لعرض القسم</a></p>'
+            '</div>')
+    return out + FOOT.replace("{rp}", rp), url
+
 
 
 def deals_page(cc, prods, n_top=48, best=False):
@@ -837,6 +873,12 @@ def main():
                 out.parent.mkdir(parents=True, exist_ok=True)
                 out.write_text(body, "utf-8")
                 urls.append(url)
+        for cat, items in by_cat.items():
+            body, url = all_page(cc, cat, items)
+            out = ROOT / "all" / cc / SLUG.get(cat, "all") / "index.html"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(body, "utf-8")
+            # on purpose not added to the sitemap: a crawl surface, not a landing page
         for p in prods:
             body, url = product_page(cc, p, by_cat.get(p[5]), hist)
             out = ROOT / "p" / cc / pid(p[3]) / "index.html"

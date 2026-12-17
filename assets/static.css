@@ -113,3 +113,13 @@
 .product-actions .copy{display:inline-flex;align-items:center;gap:5px;background:#fff;border:1px solid #cbdad0;padding:5px 10px;border-radius:6px;color:var(--green);font-weight:600;font-size:13px}
 .product-actions .copy svg{width:14px;height:14px}
 .product-actions .copy.done{background:var(--green);border-color:var(--green);color:#fff}
+
+.plain-link{margin:14px 0 4px;font-size:13px;color:var(--muted)}
+.plain-link a{color:var(--green);font-weight:600}
+.plain-link a:hover{text-decoration:underline}
+.plain-index{list-style:none;padding:0;margin:16px 0;columns:2;column-gap:26px;font-size:13px;line-height:1.55}
+.plain-index li{margin:0 0 6px;break-inside:avoid}
+.plain-index a{color:var(--ink,#1c2b23)}
+.plain-index a:hover{color:var(--green);text-decoration:underline}
+.plain-index .sku{color:var(--muted);font-size:11px}
+@media (max-width:640px){.plain-index{columns:1}}
