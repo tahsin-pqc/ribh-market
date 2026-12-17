@@ -303,7 +303,7 @@ def product_page(cc, p, cat_items=None, prev=None):
     pos = ("" if multi else f'<p class="cheap-pos">المنتج ده {ORD[rank]} في قسم «{esc(cat)}» في كتالوج رِبح، '
            f'من إجمالي {len(by_price)} منتج في القسم.</p>') if rank in ORD else ""
     cheap = (f'<section class="cheap"><h2 class="rel-h">أرخص في القسم</h2>'
-             f'<p class="rel-p">أرخص {len(cheap_rows)} في قسم «{esc(cat)}» في كتالوج رِبح، بالسعر اللي قريناه من المتجر يوم {UPDATED_AR}.</p>'
+             f'<p class="rel-p">أرخص {len(cheap_rows)} في قسم «{esc(cat)}» في كتالوج رِبح، من الأسعار اللي أكدناها من المتجر في آخر ٣ أيام.</p>'
              f'<ol class="cheaplist">{"".join(cheap_rows)}</ol>{pos}'
              f'<p class="note">الترتيب على أسعار كتالوجنا بس، مش على السوق كله.</p></section>')
     share_text = f"{name}\n{url}" if multi else f"{name}\n{money(price)} {c['cur']}\n{url}"
@@ -577,7 +577,7 @@ def best_page(cc, prods, ratings, n_top=100):
     if has_ratings:
         lead_html = (f'<p class="lead">دي مش قايمة خصومات. دي {len(rows)} منتج مرتّبين بتقييم المتجر نفسه وعدد '
                      f'المراجعات اللي وراه، وبعدهم بنسبة الخصم. التقييم والمراجعات من {esc(c["merchant"])} نفسها، '
-                     f'والسعر من المتجر يوم {UPDATED_AR}.</p>'
+                     f'والسعر مقروء من المتجر وأكدناه في آخر ٣ أيام.</p>'
                      f'<p class="lead">الترتيب: التقييم الأول، وبعده عدد المراجعات، وبعده الخصم. يعني 4.5 من 3,000 واحد بيسبق 4.9 من 12.</p>')
     else:
         lead_html = (f'<p class="lead">دي {len(rows)} منتج من كتالوج {esc(c["merchant"])} عليهم أكبر فرق بين السعر '
@@ -585,7 +585,7 @@ def best_page(cc, prods, ratings, n_top=100):
                      f'<p class="lead">مفيش تقييمات على الصفحة: كتالوج المتجر مش بيوصلنا بتقييمات، ومش بنعرض رقم مش مقروء. '
                      f'الترتيب هنا على الفرق في السعر، وأول ما يبقى عندنا تقييم حقيقي مقروء هنرتّب بيه.</p>')
     note = ((f"التقييمات مقروءة من صفحة كل منتج عند {esc(c['merchant'])}، وممكن تتغير. السعر المعتمد هو اللي على صفحة المتجر وقت الشراء.") if has_ratings else
-            (f"السعر والسعر القديم مقروءين من صفحة كل منتج عند {esc(c['merchant'])} يوم {UPDATED_AR}، والسعر المعتمد هو اللي على صفحة المتجر وقت الشراء."))
+            ("السعر والسعر القديم مقروءين من صفحة كل منتج عند المتجر وأكدناهم في آخر ٣ أيام. المنتج اللي عدّت عليه ٣ أيام من غير تأكيد بيخرج من الصفحة دي، والسعر المعتمد هو اللي على صفحة المتجر وقت الشراء."))
     out = head(title, desc, url, rows[0][3][4], "", cc=cc, rp=rp)
     out += f"""<div class="single">
 <p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> ← أفضل العروض</p>
