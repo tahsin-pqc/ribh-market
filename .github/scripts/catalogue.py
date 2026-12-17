@@ -78,3 +78,12 @@ def order(rows, keywords, exclude=(), title=lambda r: r[1], price=lambda r: r[2]
         return (-score(title(r), keywords, exclude), 0 if pr else 1,
                 -round(disc * 100), pr if pr else 1e18)
     return sorted(rows, key=key)
+
+
+def brand_of(title):
+    """The brand a title actually names, or '' when it names none of ours."""
+    tokens = set(words(title))
+    for brand in BRANDS:
+        if brand in tokens or any(w.startswith(brand) and len(brand) >= 4 for w in tokens):
+            return brand
+    return ''

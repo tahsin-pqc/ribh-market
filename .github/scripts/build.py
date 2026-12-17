@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Build the country storefronts with real products in the first view."""
 import json
-from static import (ROOT, DATA, BASE, SLUG, COUNTRY, NAV_PICKS, MULTI, VERIFIED, BUILD_DAY,
+from static import (ROOT, DATA, BASE, SLUG, COUNTRY, NAV_PICKS, MULTI, VERIFIED, BUILD_DAY, HIST, price_history, drop_info,
                     esc, pid, shows_price, shows_discount, icon, card_html, market_header, FOOT)
 
 COUNTRIES = (("eg", "مصر", ""), ("ae", "الإمارات", "ae/"), ("sa", "السعودية", "sa/"))
@@ -34,6 +34,7 @@ def deals_strip(products, cc, rp, skip, n=6):
     rows = [p for p in products if p[1] and p[2] and p[2] > p[1]
             and shows_discount(pid(p[3])) and pid(p[3]) not in skip]
     rows.sort(key=lambda p: 1 - p[1] / p[2], reverse=True)
+    rows.sort(key=lambda p: 0 if drop_info(HIST.get(pid(p[3]))) else 1)
     if not rows:
         return ''
     return (f'<section class="strip" aria-labelledby="strip-h"><div class="sec-head"><h2 id="strip-h">أكبر خصومات النهاردة</h2>'
@@ -71,7 +72,7 @@ def home(cc, name, folder, products):
 <meta property="og:type" content="website"><meta property="og:site_name" content="رِبح">
 <meta property="og:locale" content="ar_AR"><meta property="og:title" content="{title}"><meta property="og:description" content="{desc}">
 <meta property="og:url" content="{canonical}">{ogimg}
-<link rel="icon" href="{rp}assets/favicon.svg"><link rel="stylesheet" href="{rp}assets/style.css">
+<link rel="icon" href="{rp}assets/favicon.svg"><link rel="preload" href="{rp}assets/fonts/readex-pro-arabic.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="{rp}assets/style.css">
 </head><body>{header}<main id="main">'''
     if not count:
         return (out + f'<div class="wrap browse-shell"><div class="empty"><h1>سوق {name} مش متاح لسه</h1>'
@@ -120,6 +121,8 @@ def main():
         d = json.loads(fp.read_text('utf-8')) if fp.exists() else {'products': []}
         MULTI.clear()
         VERIFIED.clear()
+        HIST.clear()
+        HIST.update(price_history(cc))
         MULTI.update(d.get('multiseller', []))
         VERIFIED.update(d.get('verified', {}))
         dpath = ROOT / folder

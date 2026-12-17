@@ -5,7 +5,7 @@ import json, os, pathlib, html, re, datetime
 from urllib.parse import quote, urlsplit, urlunsplit, parse_qsl, urlencode
 from toppage import HTML as TOP_HTML
 from notfound import HTML as NF_HTML
-from catalogue import order as cat_order, words as title_words, hits as kw_hits, BRANDS
+from catalogue import order as cat_order, words as title_words, hits as kw_hits, BRANDS, brand_of
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]  # repo root; this file lives in .github/scripts/
 DATA = ROOT / "data"
@@ -278,6 +278,8 @@ ICONS = {
     "arrow": '<path d="M19 12H5m6-6-6 6 6 6"/>',
     "check": '<path d="m5 12 4 4L19 6"/>',
     "external": '<path d="M13 5h6v6m0-6-9 9m7-1v6H5V7h6"/>',
+    "down": '<path d="M12 5v14m-6-6 6 6 6-6"/>',
+    "link": '<path d="M9.5 14.5 14.5 9.5M8.5 11.5 7 13a3.5 3.5 0 0 0 5 5l1.5-1.5m0-9L15 5a3.5 3.5 0 0 1 5 5l-1.5 1.5"/>',
 }
 NAV_PICKS = (("موبايلات", "موبايلات", "phone"), ("صوتيات", "سماعات", "audio"),
              ("بيت ومفروشات", "البيت", "home"), ("موضة حريمي", "الموضة", "fashion"))
@@ -354,6 +356,23 @@ def ar_day(iso):
         return UPDATED_AR
 
 
+def drop_info(series):
+    """A drop we measured ourselves: the latest reading against the one before it.
+
+    Returns (amount, previous_day, latest_day, readings) or None. One reading is
+    not a trend, so a product with a single stored price never claims a drop, and
+    a price that went up never gets a drop badge.
+    """
+    pts = [(d, pr) for d, pr, _ in (series or []) if pr]
+    if len(pts) < 2:
+        return None
+    prev_day, prev = pts[-2]
+    last_day, last = pts[-1]
+    if last >= prev:
+        return None
+    return (prev - last, prev_day, last_day, len(pts))
+
+
 def card_html(p, cc, rp):
     c = COUNTRY[cc]
     sku = pid(p[3])
@@ -362,13 +381,16 @@ def card_html(p, cc, rp):
     off = round((1 - p[1] / p[2]) * 100) if has_disc else 0
     old = f'<s class="old"><bdi>{money(p[2])}</bdi></s>' if off else ''
     chip = f'<span class="tag sale">خصم <bdi>{off}%</bdi></span>' if off >= 5 else ''
+    drop = drop_info(HIST.get(sku)) if has_price else None
+    drop_tag = (f'<span class="tag drop">نزل <bdi>{money(drop[0])}</bdi> {c["cur"]}</span>' if drop else '')
     img = image_variant(p[4], 320)
     value = f'<span class="price"><bdi>{money(p[1])}</bdi> <small>{c["cur"]}</small></span>{old}' if has_price else '<span class="price price-store">السعر عند المتجر</span>'
     sub = ('آخر تحقق ' + ar_day(VERIFIED[sku])) if has_price else 'شوف السعر الحالي عند نون'
-    return (f'<article class="card" data-sku="{esc(sku)}" data-cat="{esc(p[5])}" data-price="{p[1] if has_price else ""}">'
+    brand = brand_of(p[0])
+    return (f'<article class="card" data-sku="{esc(sku)}" data-cat="{esc(p[5])}" data-brand="{esc(brand)}" data-price="{p[1] if has_price else ""}">'
             f'<button class="save" type="button" aria-pressed="false" aria-label="حفظ المنتج">{HEART}</button>'
             f'<a class="card-hit" href="{rp}p/{cc}/{esc(sku)}/">'
-            f'<div class="thumb"><img src="{esc(img)}" alt="" decoding="async" loading="lazy" width="300" height="300">{chip}</div>'
+            f'<div class="thumb"><img src="{esc(img)}" alt="" decoding="async" loading="lazy" width="300" height="300">{chip}{drop_tag}</div>'
             f'<div class="card-body"><p class="merchant">{c["merchant"]} <span aria-hidden="true">·</span> {esc(p[5])}</p>'
             f'<h3 class="title" dir="auto">{esc(p[0])}</h3><div class="price-row">{value}</div>'
             f'<p class="price-meta">{sub}</p></div></a></article>')
@@ -397,6 +419,7 @@ def head(title, desc, canonical, image, extra="", p="../", og_type="website", cc
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#102820">
 <link rel="icon" href="{rp}assets/favicon.svg">
+<link rel="preload" href="{rp}assets/fonts/readex-pro-arabic.woff2" as="font" type="font/woff2" crossorigin>
 {CSS.format(rp=rp)}
 {extra}
 </head>
@@ -410,10 +433,12 @@ FOOT = """</main>
   <div class="row"><b>الأسعار</b><span>كل سعر مكتوب جنبه آخر يوم اتأكدنا منه من المتجر نفسه. المنتج اللي مأكدناش سعره قريب مكتوب عليه «السعر عند المتجر» بدل رقم، والسعر المعتمد هو اللي على المتجر وقت الشراء.</span></div>
   <div class="row"><b>الإفصاح</b><span>بعض اللينكات هنا أفلييت، والسعر اللي بتدفعه هو سعر المتجر ومش بيتغير بسببنا.</span></div>
   <div class="row"><b>تيليجرام</b><span>لو حابب تشوف عروض تانية بنلاقيها كل يوم: <a href="https://t.me/ribh_market" target="_blank" rel="noopener">قناة رِبح</a></span></div>
+  <div class="row"><b>التحديث</b><span>آخر تحديث للكتالوج: {updated}. بنعيد القراءة كل يوم.</span></div>
   <div class="row"><b>الموقع</b><span><a href="{rp}about/">من نحن</a> · <a href="{rp}privacy/">سياسة الخصوصية</a> · <a href="{rp}terms/">شروط الاستخدام</a> · <a href="{rp}contact/">تواصل</a></span></div>
 </div></footer>
 </body></html>
 """
+FOOT = FOOT.replace("{updated}", ar_date(BUILD_DAY.isoformat()))
 
 
 def history_block(cc, sku, series):
@@ -521,13 +546,28 @@ def product_page(cc, p, cat_items=None, hist=None):
         old_html = f' <s><bdi>{money(old)}</bdi></s>' if has_disc else ''
         off = round((1 - price / old) * 100) if has_disc else 0
         badge = f'<span class="tag sale">خصم <bdi>{off}%</bdi></span>' if off >= 5 else ''
+        drop = drop_info((hist or {}).get(sku))
+        drop_html = (f'<p class="drop-note">{icon("down")} نزل <bdi>{money(drop[0])}</bdi> {c["cur"]} '
+                     f'عن قراءة {ar_day(drop[1])}</p>' if drop else '')
         price_html = (f'<div class="purchase-value"><p class="priceline"><bdi>{money(price)}</bdi> '
                       f'<small>{c["cur"]}</small>{old_html}</p>{badge}</div>'
-                      f'<p class="state">آخر تحقق من السعر: {vdate}</p>')
+                      f'<p class="state">آخر تحقق من السعر: {vdate}</p>{drop_html}')
     else:
         why = ('السعر ممكن يختلف حسب البائع. راجع السعر النهائي على صفحة نون.' if sku in MULTI
                else 'السعر مش متأكد منه دلوقتي. شوف السعر الحالي على صفحة نون.')
         price_html = f'<p class="priceline price-store">السعر عند المتجر</p><p class="state">{why}</p>'
+    facts_items = []
+    brand = brand_of(name)
+    if brand:
+        facts_items.append(('الماركة', esc(brand.title())))
+    facts_items.append(('القسم', f'<a href="{cat_url}">{esc(cat)}</a>'))
+    facts_items.append(('المتجر', esc(c['merchant'])))
+    pts = [(d, pr) for d, pr, _ in (hist or {}).get(sku, []) if pr]
+    if has_price and pts:
+        lo = min(pr for _, pr in pts)
+        lo_day = [d for d, pr in pts if pr == lo][0]
+        facts_items.append(('أقل سعر سجّلناه', f'<bdi>{money(lo)}</bdi> {c["cur"]} <span>{ar_day(lo_day)}</span>'))
+    facts = ('<dl class="facts">' + ''.join(f'<div><dt>{k}</dt><dd>{v}</dd></div>' for k, v in facts_items) + '</dl>')
     hit_js = f'<script src="{rp}assets/hit.js" defer></script>'
     hist_html = history_block(cc, sku, (hist or {}).get(sku)) if has_price else ''
     bar_price = (f'<bdi>{money(price)}</bdi> <small>{c["cur"]}</small>' if has_price
@@ -547,7 +587,8 @@ def product_page(cc, p, cat_items=None, hist=None):
       <p class="aff">لينك أفلييت، من غير زيادة في السعر عليك</p>
     </div>
     <p class="shop-note">{icon('check')} <span>الشراء والدفع والشحن عند نون. السعر النهائي هو اللي على صفحة المتجر.</span></p>
-    <div class="product-actions"><button class="product-save" type="button" aria-pressed="false">{HEART}<span>احفظ</span></button><a class="share" href="{share}" target="_blank" rel="nofollow noopener">شارك على واتساب</a><a href="{report}">بلّغ عن مشكلة</a></div>
+    <div class="product-actions"><button class="product-save" type="button" aria-pressed="false">{HEART}<span>احفظ</span></button><button class="copy" type="button" data-copy="{url}">{icon('link')} انسخ اللينك</button><a class="share" href="{share}" target="_blank" rel="nofollow noopener">شارك على واتساب</a><a href="{report}">بلّغ عن مشكلة</a></div>
+    {facts}
     <p class="tg"><a href="https://t.me/ribh_market" target="_blank" rel="noopener">تابع عروض رِبح على تيليجرام {icon('arrow')}</a></p>
     {details}
   </div>
@@ -569,8 +610,7 @@ def brand_chips(cc, items, rp, limit=8):
             if b in t or any(w.startswith(b) and len(b) >= 4 for w in t):
                 counts[b] = counts.get(b, 0) + 1
     top = [b for b, n in sorted(counts.items(), key=lambda kv: -kv[1]) if n >= 3][:limit]
-    market = rp + ("ae/" if cc == "ae" else "")
-    return ''.join(f'<a class="chip" href="{market}?q={quote(b)}">{esc(b.title())}</a>' for b in top)
+    return ''.join(f'<a class="chip" href="?b={quote(b)}" data-brand="{esc(b)}">{esc(b.title())}</a>' for b in top)
 
 
 PRICE_BUCKETS = ((0, 500, 'أقل من 500'), (500, 1000, '500–1,000'),
@@ -634,11 +674,14 @@ def deals_page(cc, prods, n_top=48, best=False):
     url = f"{BASE}/best/" if best else f"{BASE}/deals/{cc}/"
     top = [p for p in prods if p[1] and p[2] and p[2] > p[1] and shows_discount(pid(p[3]))]
     top.sort(key=(lambda p: p[2] - p[1]) if best else (lambda p: 1 - p[1] / p[2]), reverse=True)
+    # a price we measured moving down outranks a merchant's own percentage
+    top.sort(key=lambda p: 0 if drop_info(HIST.get(pid(p[3]))) else 1)
     top = top[:n_top]
     label = 'أفضل العروض' if best else 'أكبر الخصومات'
     by = 'بقيمة التوفير' if best else 'بنسبة الخصم'
     title = f"{label} في {c['name']} | رِبح"
-    desc = f"خصومات اتأكدنا منها عند {c['merchant']} في آخر ٣ أيام. العروض مرتّبة {by}."
+    desc = (f"خصومات اتأكدنا منها عند {c['merchant']} في آخر ٣ أيام. العروض اللي سعرها نزل عندنا "
+            f"من آخر قراءة بتيجي الأول، وبعدها مرتّبة {by}.")
     alt = '' if best else '\n'.join(
         f'<link rel="alternate" hreflang="{lang}" href="{BASE}/deals/{key}/">'
         for lang, key in (("ar-EG", "eg"), ("ar-AE", "ae"), ("x-default", "eg")))
@@ -647,7 +690,7 @@ def deals_page(cc, prods, n_top=48, best=False):
              f'<div class="empty"><h2>مفيش خصومات اتأكدنا منها دلوقتي</h2><p>الصفحة دي بتعرض بس الخصومات اللي اتأكدنا منها في آخر ٣ أيام.</p><a href="{rp}{c["path"]}">اتفرّج على كل المنتجات {icon("arrow")}</a></div>')
     out += f'''<div class="wrap browse-shell">
 <p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> <span aria-hidden="true">‹</span> {label}</p>
-<div class="page-heading"><div class="ph-main"><p class="eyebrow">عروض {esc(c['merchant'])}</p><h1>{label}</h1></div><p class="heading-meta">خصومات اتأكدنا منها في آخر ٣ أيام، مرتّبة {by}. السعر النهائي عند المتجر.</p></div>
+<div class="page-heading"><div class="ph-main"><p class="eyebrow">عروض {esc(c['merchant'])}</p><h1>{label}</h1></div><p class="heading-meta">خصومات اتأكدنا منها في آخر ٣ أيام. اللي سعره نزل عندنا من آخر قراءة بيجي الأول، وبعدها مرتّبة {by}. السعر النهائي عند المتجر.</p></div>
 <div class="catalog-tools"><p><bdi>{len(top):,}</bdi> عرض ظاهر</p></div>
 {cards}
 </div>'''
@@ -657,6 +700,7 @@ def deals_page(cc, prods, n_top=48, best=False):
 HAVE = {}
 MULTI = set()
 SKUS = {}
+HIST = {}   # sku -> [(day, price, old)] from our own daily readings
 
 
 TRUST = [
@@ -775,6 +819,7 @@ def main():
             by_cat.setdefault(p[5], []).append(p)
         HAVE[cc] = set(by_cat.keys())
         hist = price_history(cc)
+        HIST.update(hist)
         for cat in list(by_cat):
             by_cat[cat] = cat_order(by_cat[cat], KEYWORDS.get(cat, []), EXCLUDE.get(cat, []),
                                     title=lambda p: p[0], price=lambda p: p[1], old=lambda p: p[2])

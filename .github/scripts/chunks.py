@@ -4,7 +4,7 @@
 downloads the whole thing."""
 import json, pathlib, re, collections
 from static import MULTI, VERIFIED, shows_price, shows_discount, KEYWORDS, EXCLUDE, BUILD_DAY
-from catalogue import order as cat_order, words as title_words
+from catalogue import order as cat_order, words as title_words, brand_of
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]  # repo root; this file lives in .github/scripts/
 DATA = ROOT / "data"
@@ -59,7 +59,8 @@ def main():
                  (p[1] if shows_price(pid(p[3])) else 0),
                  (p[2] if shows_discount(pid(p[3])) else 0),
                  p[3], small(p[4]), p[5], (p[6] if len(p) > 6 else "noon"),
-                 (VERIFIED.get(pid(p[3]), "") if shows_price(pid(p[3])) else "")]
+                 (VERIFIED.get(pid(p[3]), "") if shows_price(pid(p[3])) else ""),
+                 brand_of(p[0])]
                 for p in prods]
 
         def dump_pages(seq, folder):
