@@ -118,7 +118,13 @@ async function readProduct(origin, cc, id) {
     image += '?width=600';
   }
   const offer = (ld.offers && (Array.isArray(ld.offers) ? ld.offers[0] : ld.offers)) || {};
-  const price = Number(offer.price);
+  // The catalogue writes thousands with commas ("8,950"), so read the digits rather
+  // than trusting Number() with the raw string.
+  const price = Number(
+    String(offer.price == null ? '' : offer.price)
+      .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[^0-9.]/g, '')
+  );
   const seller = (offer.seller && offer.seller.name) || '';
   if (!title || !image || !Number.isFinite(price) || price <= 0) {
     return { error: `بيانات المنتج (${id}) ناقصة: الاسم أو الصورة أو السعر مش موجودين.` };
