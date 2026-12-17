@@ -163,6 +163,9 @@
   var CUR = { eg: 'ج.م', ae: 'د.إ' };
   var MAX = 5;
   var state = { cc: 'eg', picked: [], index: null, loading: null, q: '' };
+  // ?t=owner marks a store made by us while testing, so the store count can tell
+  // real visitors apart from our own demos.
+  var SRC = (new URLSearchParams(location.search).get('t') || '').toLowerCase();
 
   var elName = document.getElementById('sname');
   var elQ = document.getElementById('q');
@@ -310,7 +313,7 @@
     fetch('/api/store', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: name, cc: state.cc, ids: state.picked.map(function (p) { return p.id; }) })
+      body: JSON.stringify({ name: name, cc: state.cc, src: SRC, ids: state.picked.map(function (p) { return p.id; }) })
     }).then(function (r) {
       return r.json().then(function (j) { return { ok: r.ok, body: j }; });
     }).then(function (res) {

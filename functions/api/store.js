@@ -231,6 +231,7 @@ export async function onRequestPost(context) {
     cc,
     created: created.toISOString(),
     exp: new Date(created.getTime() + LIFE_DAYS * 86400000).toISOString(),
+    src: typeof body.src === 'string' && /^[a-z]{1,12}$/.test(body.src) ? body.src : '',
     products: picked,
   };
   await env.HITS.put('demo:' + slug, JSON.stringify(record), { expirationTtl: KEEP_DAYS * 86400 });
