@@ -160,3 +160,4 @@
 .band-chip:hover{background:#e6f1e9}
 .band-sec{margin:18px 0}
 .band-sec h2{font-size:clamp(19px,2.6vw,24px);margin:0 0 6px}
+.peers.cheaper .sec-head h2{color:#12563c}

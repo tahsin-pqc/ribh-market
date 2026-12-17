@@ -23,10 +23,40 @@
     },
     drop(key) { try { localStorage.removeItem(key); } catch (_) {} }
   };
-  const norm = s => String(s).toLowerCase()
-    .replace(/[\u064b-\u065f\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا')
-    .replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\w\u0600-\u06ff\s]/g, ' ')
-    .replace(/\s+/g, ' ').trim();
+  /* How people actually type a brand in Arabic, against how the shop titles spell it.
+     One line per brand: add a line when you meet a spelling this table misses.
+     Anything not in this table is left alone and falls through to the fuzzy search,
+     so a missing brand costs a worse result, never a wrong one. */
+  const BRAND_ALIASES = {
+    'ريلمي': 'realme', 'ريال مي': 'realme', 'اوبو': 'oppo', 'فيفو': 'vivo',
+    'شاومي': 'xiaomi', 'شياومي': 'xiaomi', 'ريدمي': 'redmi', 'بوكو': 'poco',
+    'سامسونج': 'samsung', 'سامسونغ': 'samsung', 'جالاكسي': 'galaxy',
+    'ايفون': 'iphone', 'أيفون': 'iphone', 'ابل': 'apple', 'أبل': 'apple', 'ايباد': 'ipad',
+    'هواوي': 'huawei', 'هونر': 'honor', 'انفينكس': 'infinix', 'تكنو': 'tecno',
+    'نوكيا': 'nokia', 'ون بلس': 'oneplus', 'موتورولا': 'motorola', 'لينوفو': 'lenovo',
+    'ديل': 'dell', 'اسوس': 'asus', 'اسر': 'acer', 'اتش بي': 'hp', 'ابل ماك': 'macbook',
+    'انكر': 'anker', 'بيزوس': 'baseus', 'يوجرين': 'ugreen', 'لوجيتك': 'logitech',
+    'سوني': 'sony', 'جيه بي ال': 'jbl', 'جي بي ال': 'jbl', 'فيليبس': 'philips',
+    'براون': 'braun', 'تيفال': 'tefal', 'مولينكس': 'moulinex', 'كينوود': 'kenwood',
+    'بوش': 'bosch', 'كاسيو': 'casio', 'جيرمن': 'garmin', 'دايسون': 'dyson',
+    'نايك': 'nike', 'اديداس': 'adidas', 'بوما': 'puma', 'كروكس': 'crocs',
+    'ايكيا': 'ikea', 'نيفيا': 'nivea', 'جيرنييه': 'garnier', 'لوريال': 'loreal',
+    'مايبيلين': 'maybelline', 'دوف': 'dove', 'برسيل': 'persil', 'اريال': 'ariel'
+  };
+  const AR_DIGITS = {'٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9'};
+  const norm = s => {
+    let text = String(s).toLowerCase()
+      .replace(/[\u064b-\u065f\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا')
+      .replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+      .replace(/[٠-٩]/g, d => AR_DIGITS[d])
+      .replace(/[^\w\u0600-\u06ff\s]/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+    /* two-word aliases first, then single words */
+    for (const [arabic, latin] of Object.entries(BRAND_ALIASES)) {
+      if (arabic.includes(' ') && text.includes(arabic)) text = text.split(arabic).join(latin);
+    }
+    return text.split(' ').map(word => BRAND_ALIASES[word] || word).join(' ').trim();
+  };
   const month = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
   const day = iso => {
     const m = typeof iso === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
@@ -395,6 +425,8 @@
       grid.classList.remove('search-results');
       const bar = get('search-facets');
       if (bar) bar.remove();
+      const near = document.querySelector('.near-note');
+      if (near) near.remove();
       grid.innerHTML = restore ? serverHTML : '';
       if (restore) grid.querySelectorAll('[data-sku]').forEach(el => seen.add(el.dataset.sku));
       setBusy(false);
@@ -463,14 +495,35 @@
           found.push([score, r]);
         });
         found.sort((a, b) => b[0] - a[0]);
+        if (!found.length) {
+          /* nothing matched every word: offer the closest titles by how many of
+             the words they carry, and say plainly that these are near matches */
+          const near = [];
+          rows.forEach(([r, text]) => {
+            const hitWords = words.filter(w => text.includes(w)).length;
+            if (hitWords && hitWords < words.length) near.push([hitWords / words.length, r]);
+          });
+          near.sort((a, b) => b[0] - a[0]);
+          const best = near.slice(0, 12).map(x => x[1]);
+          if (best.length) {
+            searchRows = best; buffer = best.slice(); matched = best.length;
+            updateCount(matched, 'نتيجة قريبة');
+            grid.innerHTML = '';
+            grid.classList.add('search-results');
+            const hint = document.createElement('p');
+            hint.className = 'near-note';
+            hint.textContent = `مفيش نتيجة مطابقة لـ «${query}». دي أقرب حاجات لقيناها:`;
+            grid.parentElement.insertBefore(hint, grid);
+            appendSearch();
+            return;
+          }
+          const words2 = (suggest.words || []).slice(0, 6);
+          note(`مفيش نتيجة لـ «${query}». جرّب اسم أقصر أو اسم الماركة.`, words2);
+          return;
+        }
         searchRows = found.map(x => x[1]);
         buffer = searchRows.slice(); matched = buffer.length;
         updateCount(matched, 'نتيجة');
-        if (!matched) {
-          const words = (suggest.words || []).slice(0, 6);
-          note(`مفيش نتيجة لـ «${query}». جرّب اسم أقصر أو اسم الماركة.`, words);
-          return;
-        }
         grid.innerHTML = ''; grid.classList.add('search-results');
         drawFacets(buffer); appendSearch();
       } catch (_) { failure(token, 'البحث ما فتحش. جرّب تاني.', true); }

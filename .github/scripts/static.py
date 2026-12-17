@@ -439,6 +439,14 @@ MIN_RANK_POP = 30          # below this, a percentile is not worth claiming
 PRICE_RANK = {}            # sku -> (percent of the population priced higher, population size)
 VARIANTS = {}              # sku -> products that differ from it only by size
 BRAND_PEERS = {}           # sku -> other products of the same brand in the category
+CHEAPER = {}               # sku -> up to three cheaper products from the same category
+_BRAND = {}                # title -> brand, computed once per title
+
+
+def brand_of_cached(title):
+    if title not in _BRAND:
+        _BRAND[title] = brand_of(title)
+    return _BRAND[title]
 _VK = {}                   # title -> variant_key, computed once per title
 
 
@@ -509,7 +517,18 @@ def stability(series):
     return changes, len(pts)
 
 
+_CARD = {}   # (sku, cc, rp) -> rendered card, because the same product appears on many pages
+
+
 def card_html(p, cc, rp):
+    key = (pid(p[3]), cc, rp)
+    if key in _CARD:
+        return _CARD[key]
+    _CARD[key] = html_out = _card_html(p, cc, rp)
+    return html_out
+
+
+def _card_html(p, cc, rp):
     c = COUNTRY[cc]
     sku = pid(p[3])
     has_price = bool(p[1]) and shows_price(sku)
@@ -559,6 +578,7 @@ def head(title, desc, canonical, image, extra="", p="../", og_type="website", cc
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#102820">
 <link rel="icon" href="{rp}assets/favicon.svg">
+<link rel="preconnect" href="https://f.nooncdn.com" crossorigin>
 <link rel="preload" href="{rp}assets/fonts/readex-pro-arabic.woff2" as="font" type="font/woff2" crossorigin>
 {CSS.format(rp=rp)}
 {extra}
@@ -695,6 +715,8 @@ def product_page(cc, p, cat_items=None, hist=None):
            f'<div class="grid">{"".join(card_html(x, cc, rp) for x in related[:6])}</div></section>') if related else ''
     share_text = "\n".join(filter(None, (name, public_price, url)))
     share = "https://wa.me/?text=" + quote(share_text, safe="")
+    tg = ("https://t.me/share/url?url=" + quote(url, safe="") +
+          "&text=" + quote("\n".join(filter(None, (name, public_price))), safe=""))
     report = rp + 'contact/?about=' + quote(name)
     rank = PRICE_RANK.get(sku)
     if has_price:
@@ -725,7 +747,7 @@ def product_page(cc, p, cat_items=None, hist=None):
                else 'السعر مش متأكد منه دلوقتي. شوف السعر الحالي على صفحة نون.')
         price_html = f'<p class="priceline price-store">السعر عند المتجر</p><p class="state">{why}</p>'
     facts_items = []
-    brand = brand_of(name)
+    brand = brand_of_cached(name)
     if brand:
         facts_items.append(('الماركة', esc(brand.title())))
     facts_items.append(('القسم', f'<a href="{cat_url}">{esc(cat)}</a>'))
@@ -738,6 +760,7 @@ def product_page(cc, p, cat_items=None, hist=None):
     facts = ('<dl class="facts">' + ''.join(f'<div><dt>{k}</dt><dd>{v}</dd></div>' for k, v in facts_items) + '</dl>')
     brand_peers = BRAND_PEERS.get(sku, [])
     variants = VARIANTS.get(sku, [])
+    cheaper = CHEAPER.get(sku, []) if (has_price and rank and rank[0] < 50) else []
     def peer_cards(rows):
         return ''.join(card_html(x, cc, rp) for x in rows)
     peers = ''
@@ -745,6 +768,10 @@ def product_page(cc, p, cat_items=None, hist=None):
         peers += (f'<section class="related peers"><div class="sec-head"><h2>نفس الموديل بسعة أو مقاس تاني</h2>'
                   f'<a href="{cat_url}">شوف القسم {icon("arrow")}</a></div>'
                   f'<div class="grid">{peer_cards(variants)}</div></section>')
+    if cheaper:
+        peers += (f'<section class="related peers cheaper"><div class="sec-head"><h2>أرخص منه في نفس القسم</h2>'
+                  f'<a href="{cat_url}">شوف القسم {icon("arrow")}</a></div>'
+                  f'<div class="grid">{peer_cards(cheaper)}</div></section>')
     if brand_peers:
         peers += (f'<section class="related peers"><div class="sec-head"><h2>من نفس الماركة</h2>'
                   f'<a href="{cat_url}">شوف القسم {icon("arrow")}</a></div>'
@@ -766,10 +793,10 @@ def product_page(cc, p, cat_items=None, hist=None):
       {price_html}
       <a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={sku}&amp;cc={cc}">شوف المنتج على نون {icon('external')}</a>
       <p class="hesitate">مش مستعجل؟ <button class="linkish" type="button" data-save-hint>احفظه</button> — بنسجّل السعر اللي شفته، ولما ترجع هتلاقي اللي نزل.</p>
-      <p class="aff">لينك أفلييت، من غير زيادة في السعر عليك</p>
+      <p class="aff">إحنا دليل، مش متجر: بنقرا سعر نون كل يوم، والشراء والدفع والشحن عند نون. بعض اللينكات أفلييت والسعر ما بيتغيرش عليك.</p>
     </div>
     <p class="shop-note">{icon('check')} <span>الشراء والدفع والشحن عند نون. السعر النهائي هو اللي على صفحة المتجر.</span></p>
-    <div class="product-actions"><button class="product-save" type="button" aria-pressed="false">{HEART}<span>احفظ</span></button><button class="compare" type="button" data-compare aria-pressed="false">{icon('compare')} قارن</button><button class="copy" type="button" data-copy="{url}">{icon('link')} انسخ اللينك</button><a class="share" href="{share}" target="_blank" rel="nofollow noopener">شارك على واتساب</a><a href="{report}">بلّغ عن مشكلة</a></div>
+    <div class="product-actions"><button class="product-save" type="button" aria-pressed="false">{HEART}<span>احفظ</span></button><button class="compare" type="button" data-compare aria-pressed="false">{icon('compare')} قارن</button><button class="copy" type="button" data-copy="{url}">{icon('link')} انسخ اللينك</button><a class="share" href="{share}" target="_blank" rel="nofollow noopener">شارك على واتساب</a><a class="share" href="{tg}" target="_blank" rel="nofollow noopener">شارك على تيليجرام</a><a href="{report}">بلّغ عن مشكلة</a></div>
     {facts}
     <p class="tg"><a href="https://t.me/ribh_market" target="_blank" rel="noopener">تابع عروض رِبح على تيليجرام {icon('arrow')}</a></p>
     {details}
@@ -1133,11 +1160,26 @@ def main():
                 r = price_rank(p[1] if shows_price(pid(p[3])) else 0, prices)
                 if r:
                     PRICE_RANK[pid(p[3])] = r
+            ranked = sorted([x for x in items if x[1] and shows_price(pid(x[3]))], key=lambda x: x[1])
+            for idx, x in enumerate(ranked):
+                window = ranked[max(0, idx - 60):idx]
+                if not window:
+                    continue
+                mine = brand_of_cached(x[0])
+                pick, seen = [], set()
+                for cand in sorted(window, key=lambda y: (brand_of_cached(y[0]) != mine, -y[1])):
+                    if cand[0] in seen:
+                        continue
+                    seen.add(cand[0])
+                    pick.append(cand)
+                    if len(pick) == 3:
+                        break
+                CHEAPER[pid(x[3])] = pick
             sig_map, brand_map = {}, {}
             for p in items:
                 sig, sizes = _vk(p[0])
                 sig_map.setdefault(sig, []).append((sizes, p))
-                b = brand_of(p[0])
+                b = brand_of_cached(p[0])
                 if b:
                     brand_map.setdefault(b, []).append(p)
             for p in items:
@@ -1152,7 +1194,7 @@ def main():
                         if cur is None or (x[1] or 1e18) < (cur[1] or 1e18):
                             best[s2] = x
                     VARIANTS[sku_p] = sorted(best.values(), key=lambda x: (x[1] or 1e18))[:4]
-                b = brand_of(p[0])
+                b = brand_of_cached(p[0])
                 if b:
                     BRAND_PEERS[sku_p] = [x for x in brand_map.get(b, []) if x[3] != p[3]][:4]
         body, durl = deals_page(cc, prods)

@@ -105,7 +105,7 @@ def home(cc, name, folder, products):
 <meta property="og:type" content="website"><meta property="og:site_name" content="رِبح">
 <meta property="og:locale" content="ar_AR"><meta property="og:title" content="{title}"><meta property="og:description" content="{desc}">
 <meta property="og:url" content="{canonical}">{ogimg}
-<link rel="icon" href="{rp}assets/favicon.svg"><link rel="preload" href="{rp}assets/fonts/readex-pro-arabic.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="{rp}assets/style.css">
+<link rel="preconnect" href="https://f.nooncdn.com" crossorigin><link rel="icon" href="{rp}assets/favicon.svg"><link rel="preload" href="{rp}assets/fonts/readex-pro-arabic.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="{rp}assets/style.css">
 </head><body>{header}<main id="main">'''
     if not count:
         return (out + f'<div class="wrap browse-shell"><div class="empty"><h1>سوق {name} مش متاح لسه</h1>'

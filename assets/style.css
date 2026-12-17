@@ -279,3 +279,7 @@ svg{flex-shrink:0;vertical-align:middle}
 .returning-link bdi{font-weight:700}
 .returning-link:hover{background:#e4f2e9}
 .saving-amt{font-size:10.5px;font-weight:700;color:#12563c;background:#e2f3e8;padding:2px 5px;border-radius:4px;white-space:nowrap}
+
+/* ---- arrival: below-the-fold sections stay out of the first paint ---- */
+.related,.catindex,.today,.strip,.foot{content-visibility:auto;contain-intrinsic-size:auto 420px}
+.near-note{margin:10px 0 6px;padding:9px 12px;border:1px solid #d6e2da;border-radius:9px;background:#fbfdfb;color:var(--muted);font-size:12.5px}
