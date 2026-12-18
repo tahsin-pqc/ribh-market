@@ -11,6 +11,8 @@ Rules, learned from real defects:
     never from an offer-specific listing (a noon URL carrying an o= parameter).
  6. The price we publish today must match today's reading in the price history,
     or the page tells the reader two different numbers for the same product.
+ 7. A brand shown on a page must be a brand the merchant's own title names, as a
+    whole word or a known model-family alias. A Vivobook is an ASUS, not a Vivo.
 """
 import json, pathlib, re, sys
 
@@ -95,6 +97,23 @@ def main():
                     hist_price = float(snap[sku][0] or 0)
                     if abs(hist_price - float(p[1] or 0)) > 0.001:
                         problems.append(f"{cc}:{sku} publishes {p[1]} but the {snaps[-1].stem} reading is {hist_price}")
+
+    # rule 7: the brand a page shows must be a brand the title actually names
+    import catalogue
+    for cc in ("eg", "ae"):
+        f = DATA / f"{cc}.json"
+        if not f.exists():
+            continue
+        for p in json.loads(f.read_text("utf-8"))["products"]:
+            brand = catalogue.brand_of(p[0])
+            if not brand:
+                continue
+            toks = catalogue._tokens(p[0])
+            aliased = any(alias == brand and tok in toks
+                          for tok, alias in catalogue.BRAND_ALIASES.items())
+            glued = any(t.startswith(brand) and t[len(brand):].isdigit() for t in toks)
+            if brand not in toks and not aliased and not glued:
+                problems.append(f"{cc}:{pid(p[3])} shows brand {brand} that its title does not name")
 
     if problems:
         print("price checks failed:")

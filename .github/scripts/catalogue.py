@@ -80,11 +80,41 @@ def order(rows, keywords, exclude=(), title=lambda r: r[1], price=lambda r: r[2]
     return sorted(rows, key=key)
 
 
+# Model families whose name contains a different brand: a laptop called a Vivobook
+# is an ASUS, not a Vivo. Matched as whole words before anything else.
+BRAND_ALIASES = {
+    "vivobook": "asus", "zenbook": "asus", "rog": "asus",
+    "thinkpad": "lenovo", "ideapad": "lenovo", "legion": "lenovo",
+    "pocophone": "poco", "redmibook": "redmi",
+}
+
+
+def _tokens(title):
+    """Word tokens with punctuation and glued digits handled: "iphone17," -> "iphone17"."""
+    out = set()
+    for w in words(title):
+        w = "".join(ch for ch in w if ch.isalnum())
+        if w:
+            out.add(w)
+    return out
+
+
 def brand_of(title):
-    """The brand a title actually names, or '' when it names none of ours."""
-    tokens = set(words(title))
+    """The brand a title actually names, or '' when it names none of ours.
+
+    A brand is only claimed when the title contains it as a whole word, as a known
+    model-family alias, or as that word with a number glued on (iphone17). Matching
+    on bare prefixes is what once labelled every Vivobook a Vivo.
+    """
+    tokens = _tokens(title)
+    for t in tokens:
+        if t in BRAND_ALIASES:
+            return BRAND_ALIASES[t]
     for brand in BRANDS:
-        if brand in tokens or any(w.startswith(brand) and len(brand) >= 4 for w in tokens):
+        if brand in tokens:
+            return brand
+    for brand in BRANDS:
+        if len(brand) >= 4 and any(t.startswith(brand) and t[len(brand):].isdigit() for t in tokens):
             return brand
     return ''
 
