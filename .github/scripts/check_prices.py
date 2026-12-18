@@ -47,7 +47,8 @@ def main():
     for page in sorted(ROOT.glob("p/*/*/index.html")):
         sku = page.parent.name
         html = page.read_text("utf-8")
-        m = re.search(r'خصم\s*<bdi>(\d+)%</bdi>', html)
+        i = html.find('class="purchase-value"')   # the page's own price block, never a related card
+        m = re.search(r'خصم\s*<bdi>(\d+)%</bdi>', html[i:i+600] if i >= 0 else '')
         if m:
             shown = int(m.group(1))
             if sku not in pct:
