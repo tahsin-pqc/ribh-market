@@ -9,6 +9,8 @@ Rules, learned from real defects:
  4. A percentage shown is the merchant's own printed number, never one we computed.
  5. A price or percentage may only come from the default product page buy box,
     never from an offer-specific listing (a noon URL carrying an o= parameter).
+ 6. The price we publish today must match today's reading in the price history,
+    or the page tells the reader two different numbers for the same product.
 """
 import json, pathlib, re, sys
 
@@ -77,6 +79,22 @@ def main():
         for p in json.loads(f.read_text("utf-8"))["products"]:
             if re.search(r"[?&]o=", p[3]):
                 problems.append(f"{cc}:{pid(p[3])} links an offer-specific listing ({p[3]})")
+
+    # rule 6: today's history reading must be the price we publish today
+    snaps = sorted((DATA / "history").glob("*.json")) if (DATA / "history").exists() else []
+    if snaps:
+        latest = json.loads(snaps[-1].read_text("utf-8"))
+        for cc in ("eg", "ae"):
+            snap = latest.get(cc) or {}
+            f = DATA / f"{cc}.json"
+            if not f.exists():
+                continue
+            for p in json.loads(f.read_text("utf-8"))["products"]:
+                sku = pid(p[3])
+                if sku in snap:
+                    hist_price = float(snap[sku][0] or 0)
+                    if abs(hist_price - float(p[1] or 0)) > 0.001:
+                        problems.append(f"{cc}:{sku} publishes {p[1]} but the {snaps[-1].stem} reading is {hist_price}")
 
     if problems:
         print("price checks failed:")
