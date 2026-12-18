@@ -159,10 +159,12 @@ svg{flex-shrink:0;vertical-align:middle}
   html{scroll-padding-top:148px}
 }
 @media(max-width:540px){
-  .home-shell{padding-block-start:10px}
-  .market-hero{display:block;padding:13px 12px 9px}
-  .hero-copy h1{font-size:27px;margin:2px 0 3px}
-  .hero-copy>p:last-child{font-size:12px;max-width:none;line-height:1.45}
+  .home-shell{padding-block-start:8px}
+  .market-hero{display:block;padding:9px 12px 7px}
+  .hero-copy .eyebrow{display:none}
+  .hero-copy h1{font-size:22px;margin:0 0 1px}
+  .hero-lead{display:none}
+  .hero-stat{margin:3px 0 0;font-size:11px}
   .hero-doors{margin-block-start:9px;gap:5px}
   .door{min-height:39px;display:flex;align-items:center;justify-content:center;font-size:11px;gap:5px;border-radius:5px}
   .door svg,.door>span svg{width:16px;height:16px}
@@ -286,7 +288,12 @@ svg{flex-shrink:0;vertical-align:middle}
 
 /* ---- phones: the strips become one row each so the catalogue starts sooner ---- */
 @media(max-width:700px){
+  /* on a phone the today band and the deals strip were two product rows before
+     the catalogue, pushing the first real card 1.6 screens down. The band already
+     shows what moved today, so the strip goes and the band gets shorter. */
+  .strip{display:none}
   .strip .strip-grid,.today .grid{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(150px,46%);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:none;padding-block-end:6px;margin-inline:-14px;padding-inline:14px}
+  .today .grid{grid-auto-columns:minmax(132px,42%)}
   .strip .strip-grid::-webkit-scrollbar,.today .grid::-webkit-scrollbar{display:none}
   .strip .strip-grid>.card,.today .grid>.card{scroll-snap-align:start}
 }

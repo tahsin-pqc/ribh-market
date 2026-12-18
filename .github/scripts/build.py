@@ -124,7 +124,7 @@ def home(cc, name, folder, products):
 <section class="market-hero" aria-label="سوق {name}">
   <div class="hero-copy"><p class="eyebrow"><span></span> سوق {name}</p>
     <h1>دور هنا. اشتري من نون.</h1>
-    <p>منتجات {shop} في مكان واحد. اختار اللي يناسبك وكمل الشراء عند المتجر.</p>
+    <p class="hero-lead">منتجات {shop} في مكان واحد. اختار اللي يناسبك وكمل الشراء عند المتجر.</p>
     <p class="hero-stat"><bdi>{count:,}</bdi> منتج في {len(cats)} قسم · الأسعار بتاريخ التحقق</p>
   </div>
   <nav class="hero-doors" aria-label="تسوّق حسب القسم">{tiles}</nav>

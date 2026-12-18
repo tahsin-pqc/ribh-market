@@ -688,18 +688,21 @@ def history_block(cc, sku, series):
                 + '</tbody></table></details>')
     head_html = (f'<div class="phist-head"><h2 id="phist-h">سجل السعر</h2>'
                  f'<p>بنقرا سعر المنتج من {esc(c["merchant"])} كل يوم ونسجّله. الأرقام دي أسعار نشرناها في الأيام المكتوبة.</p></div>')
-    changes, readings = stability(series)
-    if readings >= 3:
-        stab = (f'<p class="phist-stab">السعر اتغير <bdi>{changes}</bdi> مرة في آخر {readings} قراءات.</p>'
+    changes, n_reads = stability(series)
+    if n_reads >= 3:
+        stab = (f'<p class="phist-stab">السعر اتغير <bdi>{changes}</bdi> مرة في آخر {n_reads} قراءات.</p>'
                 if changes else
-                f'<p class="phist-stab">السعر زي ما هو في آخر {readings} قراءات.</p>')
+                f'<p class="phist-stab">السعر زي ما هو في آخر {n_reads} قراءات.</p>')
     else:
         stab = ''
     if lo == hi:
-        body = (f'<p class="phist-flat">السعر زي ما هو على <bdi>{money(lo)}</bdi> {c["cur"]} '
-                f'من {ar_day(first_day)} لـ {ar_day(last_day)} ({readings} قراءات).</p>')
-    else:
-        body = f'''{chart}
+        # a flat price does not need a chart, a heading and two lines saying the
+        # same thing: one sentence, and the readings stay behind the fold-out
+        return (f'<section class="phist is-flat">'
+                f'<p class="phist-flat">السعر زي ما هو على <bdi>{money(lo)}</bdi> {c["cur"]} '
+                f'من {ar_day(first_day)} لـ {ar_day(last_day)} ({n_reads} قراءات).</p>'
+                f'{readings}</section>')
+    body = f'''{chart}
   <dl class="phist-facts">
     <div><dt>أقل سعر</dt><dd><bdi>{money(lo)}</bdi> <small>{c["cur"]}</small><span>{ar_day(lo_days[0])}</span></dd></div>
     <div><dt>أعلى سعر</dt><dd><bdi>{money(hi)}</bdi> <small>{c["cur"]}</small></dd></div>
@@ -775,8 +778,8 @@ def product_page(cc, p, cat_items=None, hist=None):
         if rank:
             pct_rank, pop = rank
             verdict_items.append(
-                f'<li class="v-rank"><span class="v-text">أرخص من <bdi>{pct_rank}%</bdi> من '
-                f'<bdi>{pop:,}</bdi> منتج بنعرض سعرهم في القسم</span>'
+                f'<li class="v-rank"><span class="v-text">أرخص من <bdi>{pct_rank}%</bdi> من المنتجات '
+                f'في القسم (<bdi>{pop:,}</bdi> منتج)</span>'
                 f'<span class="rank-bar" role="img" aria-label="أرخص من {pct_rank}% من منتجات القسم">'
                 f'<i style="width:{max(2, pct_rank)}%"></i></span></li>')
         if drop:
