@@ -966,7 +966,7 @@ def budget_page(cc, cat, cap, sel, bands):
     shown = sel[:48]
     n = len(sel)
     title = cat + " تحت " + cap_txt + " في " + c["name"] + " | رِبح"
-    desc = (str(n) + " منتج من قسم " + cat + " بسعر أقل من " + cap_txt + " عند " + c["merchant"]
+    desc = (str(len(shown)) + " منتج من قسم " + cat + " بسعر أقل من " + cap_txt + " عند " + c["merchant"]
             + "، بأسعار مكتوب جنبها تاريخ آخر تحقق من المتجر.")
     ld = [{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
               {"@type": "ListItem", "position": 1, "name": "سوق " + c["name"], "item": BASE + "/" + c["path"]},
@@ -978,8 +978,8 @@ def budget_page(cc, cat, cap, sel, bands):
     extra = '<script type="application/ld+json">' + json.dumps(ld, ensure_ascii=False).replace('<', '\\u003c') + '</script>'
     cards = ''.join(card_html(p, cc, rp) for p in shown)
     # the headline and the grid must never disagree
-    count_html = ('<bdi>' + format(len(shown), ",") + '</bdi> من <bdi>' + format(n, ",") + '</bdi> منتج'
-                  if n > len(shown) else '<bdi>' + format(n, ",") + '</bdi> منتج')
+    # the headline states the number of cards actually rendered, never the total that exists
+    count_html = '<bdi>' + format(len(shown), ",") + '</bdi> منتج' 
     out = head(title, desc, url, shown[0][4] if shown else '', extra, cc=cc, rp=rp, active=slug)
     others = "".join('<a class="band-chip" href="' + rp + "budget/" + cc + "/" + slug + "/" + str(k) + '/">تحت '
                      + money(k) + " " + c["cur"] + "</a>" for k, _ in bands if k != cap)
