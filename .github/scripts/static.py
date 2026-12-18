@@ -775,17 +775,24 @@ def product_page(cc, p, cat_items=None, hist=None):
         if rank:
             pct_rank, pop = rank
             verdict_items.append(
-                f'<li class="v-rank"><span class="v-text">أرخص من <bdi>{pct_rank}%</bdi> من المنتجات اللي '
-                f'بنعرض سعرها في القسم ({pop:,} منتج)</span><span class="rank-bar" aria-hidden="true">'
-                f'<i style="width:{pct_rank}%"></i></span></li>')
+                f'<li class="v-rank"><span class="v-text">أرخص من <bdi>{pct_rank}%</bdi> من '
+                f'<bdi>{pop:,}</bdi> منتج بنعرض سعرهم في القسم</span>'
+                f'<span class="rank-bar" role="img" aria-label="أرخص من {pct_rank}% من منتجات القسم">'
+                f'<i style="width:{max(2, pct_rank)}%"></i></span></li>')
         if drop:
             verdict_items.append(
                 f'<li class="v-drop">{icon("down")} نزل <bdi>{money(drop[0])}</bdi> {c["cur"]} '
                 f'عن قراءة {ar_day(drop[1])}</li>')
-        if low_val is not None:
+        if low_val is not None and low_val == price:
+            # the current price IS the lowest we ever read: say that once, without
+            # printing the same number twice in a row
+            verdict_items.append(
+                f'<li class="v-low"><span class="v-text">ده أقل سعر سجّلناه للمنتج ده '
+                f'<span class="v-when">(من {ar_day(low_day)})</span></span></li>')
+        elif low_val is not None:
             verdict_items.append(
                 f'<li class="v-low"><span class="v-text">أقل سعر سجّلناه <bdi>{money(low_val)}</bdi> '
-                f'{c["cur"]} <span class="v-when">{ar_day(low_day)}</span></span></li>')
+                f'{c["cur"]} <span class="v-when">يوم {ar_day(low_day)}</span></span></li>')
         verdict_items.append(
             f'<li class="v-fresh">{icon("check")} آخر تحقق من السعر: {fresh_label(VERIFIED[sku])}</li>')
         verdict = '<ul class="verdict">' + ''.join(verdict_items) + '</ul>'
@@ -840,7 +847,7 @@ def product_page(cc, p, cat_items=None, hist=None):
 <p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> <span aria-hidden="true">‹</span> <a href="{cat_url}">{esc(cat)}</a> <span aria-hidden="true">‹</span> <span>تفاصيل المنتج</span></p>
 <article class="product-main">
   <div class="product-heading"><img class="head-thumb" src="{esc(small)}" alt="" aria-hidden="true" width="76" height="76" loading="lazy" decoding="async"><p class="eyebrow">{esc(c['merchant'])} <span aria-hidden="true">·</span> {esc(cat)}</p><h1 dir="auto">{esc(display)}</h1></div>
-  <figure class="product-picture"><img src="{esc(small)}" srcset="{esc(small)} 320w, {esc(large)} 640w" sizes="(max-width: 700px) calc(100vw - 48px), 480px" alt="{esc(name)}" width="600" height="600" fetchpriority="high"></figure>
+  <figure class="product-picture"><img src="{esc(small)}" srcset="{esc(small)} 320w, {esc(large)} 640w" sizes="(max-width: 700px) calc(100vw - 48px), 480px" alt="{esc(name)}" width="600" height="600" fetchpriority="high"><figcaption>الصورة من {esc(c['merchant'])}</figcaption></figure>
   <div class="purchase">
     <p class="eyebrow">عند {esc(c['merchant'])}</p>
     {price_html}
@@ -909,7 +916,8 @@ def category_page(cc, cat, items, n_all, page=1):
 
     pages = max(1, -(-n_all // 192))
     buckets = ''.join(
-        f'<a class="chip" href="?min={lo or ""}&amp;max={hi or ""}">{label}</a>' for lo, hi, label in PRICE_BUCKETS)
+        f'<a class="chip" href="?min={lo or ""}&amp;max={hi or ""}" data-min="{lo or ""}" data-max="{hi or ""}">{label}</a>'
+        for lo, hi, label in PRICE_BUCKETS)
     brands = brand_chips(cc, items, rp)
     out += f'''<div class="wrap browse-shell" data-catalog="category" data-base="{rp}data/{cc}/cat/{slug}/" data-page-base="{rp}p/{cc}/" data-cc="{cc}" data-pages="{pages}" data-total="{n_all}" data-built="{BUILD_DAY.isoformat()}">
 <p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> <span aria-hidden="true">‹</span> {esc(cat)}</p>
@@ -928,7 +936,7 @@ def category_page(cc, cat, items, n_all, page=1):
     <label class="sort-label"><span>الترتيب</span><select id="sort" aria-label="ترتيب المنتجات"><option value="d">ترتيب القسم</option><option value="cheap">الأرخص الأول</option><option value="rich">الأغلى الأول</option><option value="disc">أكبر خصم</option></select></label>
   </div>
 </div>
-<nav class="chips" aria-label="فلترة سريعة بالسعر">{buckets}<a class="chip chip-sort" href="?sort=disc">الأعلى خصماً</a></nav>
+<nav class="chips" aria-label="فلترة سريعة بالسعر">{buckets}<a class="chip chip-sort" href="?sort=disc" data-sort="disc">الأعلى خصماً</a><button class="chip chip-clear" type="button" id="clear-filters" hidden>امسح الفلاتر</button></nav>
 {'<nav class="chips brands" aria-label="ماركات في القسم">' + brands + '</nav>' if brands else ''}
 <div class="grid" id="grid">{cards}</div>
 {pager_html}

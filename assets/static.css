@@ -17,12 +17,16 @@
 .filter-body input,.filter-body select{width:100%;min-width:0}
 /* the small picture beside a product title only exists on phones */
 .head-thumb{display:none}
-.product-main{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);grid-template-rows:auto auto 1fr;grid-template-areas:'picture heading' 'picture purchase' 'picture details';column-gap:30px;row-gap:12px;padding:20px;background:white;border:1px solid var(--line);border-radius:var(--radius);align-items:start}
-.purchase{grid-area:purchase}
-.product-heading{grid-area:heading;padding-block-start:4px}
-.product-heading h1{margin:5px 0 0;font-size:clamp(20px,2.3vw,29px);font-weight:700;line-height:1.28;letter-spacing:-.025em;overflow-wrap:anywhere;text-align:start}
-.product-picture{grid-area:picture;margin:0;display:grid;place-items:center;min-width:0;min-height:335px;height:100%;border:1px solid var(--line);border-radius:9px;padding:15px;background:#fff}
-.product-picture img{width:100%;height:clamp(290px,38vw,405px);object-fit:contain}
+/* three columns, the way a shop is read: picture at the start, the title and
+   details in the middle, the price and the one button you came for at the end.
+   The purchase box stays in view while the details scroll under it. */
+.product-main{display:grid;grid-template-columns:minmax(0,.88fr) minmax(0,1.1fr) minmax(272px,318px);grid-template-areas:'picture heading purchase' 'picture details purchase';column-gap:24px;row-gap:12px;padding:18px;background:white;border:1px solid var(--line);border-radius:var(--radius);align-items:start}
+.purchase{grid-area:purchase;position:sticky;inset-block-start:118px}
+.product-heading{grid-area:heading;padding-block-start:2px;min-width:0}
+.product-heading h1{margin:4px 0 0;font-size:clamp(19px,1.85vw,25px);font-weight:700;line-height:1.38;letter-spacing:-.02em;overflow-wrap:anywhere;text-align:start}
+.product-picture{grid-area:picture;margin:0;display:grid;place-items:center;gap:7px;align-self:start;min-width:0;border:1px solid var(--line);border-radius:9px;padding:14px;background:#fff}
+.product-picture img{width:100%;height:clamp(240px,25vw,350px);object-fit:contain}
+.product-picture figcaption{color:var(--muted);font-size:10.5px;line-height:1.4}
 .product-details{grid-area:details;min-width:0;display:grid;gap:10px}
 .purchase{border:1px solid #d3e6d7;border-radius:9px;background:#edf5ef;padding:13px 14px}
 .purchase-value{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -55,16 +59,18 @@
 .cmsg{font-size:13px;margin:0;color:var(--muted)}
 .cmsg.ok{color:var(--green);font-weight:600}
 .cmsg.bad{color:#9b2f25;font-weight:600}
-@media(max-width:880px){.product-main{column-gap:17px;padding:14px}}
+@media(max-width:1080px){.product-main{grid-template-columns:minmax(0,.9fr) minmax(0,1fr) minmax(248px,286px);column-gap:17px;padding:14px}}
 @media(max-width:700px){
-  .product-main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:'heading' 'purchase' 'picture' 'details';gap:9px;padding:11px}
-  .product-heading{display:grid;grid-template-columns:76px minmax(0,1fr);column-gap:11px;align-items:start;padding:0}
-  .product-heading h1{grid-column:2;font-size:21px;margin-block-start:3px}.product-heading .eyebrow{grid-column:2;font-size:11px}
-  /* the product itself belongs on the first screen of a phone: a small copy of
-     the picture sits beside the title, so the price keeps its place above it */
-  .head-thumb{display:block;grid-column:1;grid-row:1 / span 2;width:76px;height:76px;object-fit:contain;border:1px solid var(--line);border-radius:9px;background:#fff;padding:3px}
-  .product-picture{min-height:0;padding:8px;height:auto}
-  .product-picture img{height:clamp(160px,46vw,255px)}
+  .product-main{grid-template-columns:minmax(0,1fr);grid-template-areas:'heading' 'picture' 'purchase' 'details';gap:9px;padding:11px}
+  .purchase{position:static}
+  .product-heading{padding:0}
+  .product-heading h1{font-size:19px;margin-block-start:3px;line-height:1.4}.product-heading .eyebrow{font-size:11px}
+  /* the picture comes before the price now, so the small copy beside the title
+     was showing the same photo twice on one screen */
+  .head-thumb{display:none}
+  .product-picture{min-height:0;padding:8px;height:auto;gap:4px}
+  .product-picture img{height:clamp(190px,54vw,270px)}
+  .product-picture figcaption{font-size:9.5px}
   .purchase{padding:8px 10px}.aff{font-size:10.5px}
   .crumb{margin:8px 0;font-size:11px}
   .page-heading{padding:10px 11px;gap:3px}.page-heading p:last-child{font-size:12px}
@@ -153,7 +159,8 @@
 .verdict li{display:flex;align-items:center;gap:6px;font-size:12px;color:#2c5b46;font-weight:600}
 .verdict li svg{width:14px;height:14px;flex:none}
 .verdict li bdi{font-weight:700}
-.verdict .rank-bar{display:block;height:5px;width:90px;border-radius:99px;background:#e4eee8;overflow:hidden;margin-inline-start:4px}
+.verdict .rank-bar{position:relative;display:block;height:5px;width:96px;border-radius:99px;background:#d3e3d9;box-shadow:inset 0 0 0 1px #c3d7cb;overflow:hidden;margin-inline-start:4px}
+.verdict .rank-bar i{position:absolute;inset-block:0;inset-inline-start:0;border-radius:99px}
 .verdict .rank-bar i{display:block;height:100%;background:#2f7a58;border-radius:99px}
 .verdict .v-fresh{color:var(--muted);font-weight:500}
 .hesitate{margin:8px 0 4px;font-size:12px;color:var(--muted);line-height:1.5}
@@ -178,8 +185,8 @@
 .share-menu a,.share-menu button{display:block;width:100%;padding:7px 9px;border:0;border-radius:6px;background:none;color:var(--ink);font-size:13px;font-weight:600;text-align:start}
 .share-menu a:hover,.share-menu button:hover{background:var(--soft);color:var(--green)}
 .verdict .v-rank{flex-wrap:wrap;gap:4px 6px}
-.verdict .v-text{flex:1 1 180px;min-width:0}
-.verdict .rank-bar{flex:0 0 90px}
+.verdict .v-text{flex:1 1 100%;min-width:0}
+.verdict .rank-bar{flex:1 1 100%;width:100%;margin:2px 0 0}
 @media(max-width:700px){.verdict .rank-bar{flex:1 1 100%;width:100%;margin:2px 0 0}}
 
 .buybar{transition:transform .18s ease,opacity .18s ease}

@@ -290,3 +290,14 @@ svg{flex-shrink:0;vertical-align:middle}
   .strip .strip-grid::-webkit-scrollbar,.today .grid::-webkit-scrollbar{display:none}
   .strip .strip-grid>.card,.today .grid>.card{scroll-snap-align:start}
 }
+
+/* ---- filters that act in place, and one row of them on a phone ---- */
+.chip-clear{color:#8a2f22;border-color:#e6c9c2;background:#fdf5f3}
+.chip-clear:hover{background:#fbeae5;border-color:#d8b3a9;color:#7a2618}
+@media(max-width:540px){
+  /* the chip rows were four stacked lines before the first product on a phone;
+     they scroll sideways now, so the catalogue starts one row higher each */
+  .chips{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;margin-inline:-14px;padding-inline:14px}
+  .chips::-webkit-scrollbar{display:none}
+  .chips .chip{flex:none}
+}

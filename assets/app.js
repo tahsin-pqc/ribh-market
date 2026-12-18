@@ -341,6 +341,9 @@
     const allowedModes = ['d', 'cheap', 'rich', 'disc'];
     const params0 = new URLSearchParams(location.search);
     let brand = (params0.get('b') || '').trim();
+    /* the category page paints its filter chips from state; every other surface
+       leaves this as the no-op it starts as */
+    let paintFilters = () => {};
 
     function read(url) {
       if (!cache.has(url)) {
@@ -560,6 +563,7 @@
     async function apply() {
       const chosen = allowedModes.includes(sort.value) ? sort.value : 'd';
       mode = chosen;
+      if (category) paintFilters();
       if (!category) {
         const token = reset(chosen === 'd');
         if (chosen === 'd') { updateCount(+total); btn(seen.size < +total); return; }
@@ -675,11 +679,51 @@
           clearTimeout(t); t = setTimeout(apply, el === min || el === max ? 220 : 0);
         });
       }
-      document.querySelectorAll('.chips.brands .chip').forEach(chip => {
-        const on = chip.dataset.brand === brand;
-        chip.classList.toggle('chip-on', on);
-        chip.setAttribute('aria-pressed', String(on));
+      /* The price buckets, the discount chip and the brands are real links, so
+         they still work with JavaScript off. With it, the same click filters the
+         page you are already on: no reload, no second download of the catalogue. */
+      const chips = document.querySelectorAll('.browse-shell .chips a[href^="?"]');
+      const clearBtn = get('clear-filters');
+      paintFilters = function paintFilters() {
+        const low = min ? min.value : '', high = max ? max.value : '';
+        chips.forEach(chip => {
+          const on = chip.dataset.brand
+            ? chip.dataset.brand === brand
+            : chip.dataset.sort
+              ? Boolean(sort) && sort.value === chip.dataset.sort
+              : String(low) === String(chip.dataset.min) && String(high) === String(chip.dataset.max);
+          chip.classList.toggle('chip-on', on);
+          chip.setAttribute('aria-pressed', String(on));
+        });
+        const active = Boolean(brand) || low !== '' || high !== '' || (sort && sort.value !== 'd') || (off && Number(off.value) > 0);
+        if (clearBtn) clearBtn.hidden = !active;
+      }
+      chips.forEach(chip => chip.addEventListener('click', event => {
+        event.preventDefault();
+        const on = chip.classList.contains('chip-on');
+        if (chip.dataset.brand) {
+          brand = on ? '' : chip.dataset.brand;
+        } else if (chip.dataset.sort) {
+          if (sort) sort.value = on ? 'd' : chip.dataset.sort;
+        } else if (min && max) {
+          min.value = on ? '' : chip.dataset.min;
+          max.value = on ? '' : chip.dataset.max;
+        }
+        paintFilters();
+        apply();
+        const top = section || grid;
+        if (top) top.scrollIntoView({block: 'start'});
+      }));
+      if (clearBtn) clearBtn.addEventListener('click', () => {
+        brand = '';
+        if (min) min.value = '';
+        if (max) max.value = '';
+        if (off) off.value = '0';
+        if (sort) sort.value = 'd';
+        paintFilters();
+        apply();
       });
+      paintFilters();
       if (p.has('min') || p.has('max') || p.has('d') || p.has('sort') || brand) apply();
       if (form) form.addEventListener('submit', event => {
         event.preventDefault();
