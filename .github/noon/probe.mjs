@@ -1,37 +1,30 @@
-// Probe: can a GitHub runner read a Noon buy box at all?
+// Probe 2: why did the runner get ERR_HTTP2_PROTOCOL_ERROR? Try plain curl,
+// then Chromium with HTTP/2 disabled, then Chromium with a plain UA.
+import { execSync } from 'node:child_process';
 import { chromium } from 'playwright';
 
-const targets = [
-  { cc: 'eg', loc: 'egypt-ar', sku: 'N70012463V' },
-  { cc: 'ae', loc: 'uae-ar', sku: 'N11200841A' },
-];
+const url = 'https://www.noon.com/egypt-ar/p/N70012463V/p/';
 
-const browser = await chromium.launch({ args: ['--no-sandbox'] });
-const ctx = await browser.newContext({
-  locale: 'ar-EG',
-  userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-  viewport: { width: 390, height: 844 },
-});
+try {
+  const out = execSync(`curl -s -o /dev/null -w '%{http_code} %{http_version} %{size_download}' -A 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' --max-time 30 '${url}'`, { encoding: 'utf8' });
+  console.log('CURL', out);
+} catch (e) { console.log('CURL error', String(e).slice(0, 120)); }
 
-for (const t of targets) {
+for (const [label, args, ua] of [
+  ['http1', ['--no-sandbox', '--disable-http2'], undefined],
+  ['plainUA', ['--no-sandbox'], 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'],
+]) {
+  const browser = await chromium.launch({ args });
+  const ctx = await browser.newContext({ locale: 'ar-EG', userAgent: ua, viewport: { width: 390, height: 844 } });
   const page = await ctx.newPage();
-  const url = `https://www.noon.com/${t.loc}/p/${t.sku}/p/`;
-  let status = 0, title = '', price = null, blocked = false, note = '';
   try {
-    const resp = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
-    status = resp ? resp.status() : 0;
+    const resp = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 40000 });
     await page.waitForTimeout(4000);
-    title = (await page.title()).slice(0, 80);
     const body = (await page.evaluate(() => document.body.innerText || '')).replace(/\s+/g, ' ');
-    blocked = /Access Denied|unusual traffic|are you a robot|تم حجب|captcha/i.test(body) || status === 403 || status === 429;
-    const m = body.match(/جنيه\s*([\d,]+\.\d{2})|AED\s*([\d,]+\.\d{2})|([\d,]+\.\d{2})\s*(?:جنيه|درهم)/);
-    price = m ? (m[1] || m[2] || m[3]) : null;
-    note = body.slice(0, 160);
+    const price = (body.match(/جنيه\s*([\d,]+\.\d{2})/) || [])[1] || null;
+    console.log(label, JSON.stringify({ status: resp ? resp.status() : 0, title: (await page.title()).slice(0, 60), price, note: body.slice(0, 100) }));
   } catch (e) {
-    note = String(e).slice(0, 120);
+    console.log(label, 'ERROR', String(e).slice(0, 140));
   }
-  console.log(JSON.stringify({ sku: t.sku, cc: t.cc, status, blocked, price, title, note }));
-  await page.close();
-  await new Promise(r => setTimeout(r, 3000));
+  await browser.close();
 }
-await browser.close();
