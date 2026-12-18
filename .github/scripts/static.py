@@ -1322,7 +1322,8 @@ def main():
     (ROOT / "top").mkdir(parents=True, exist_ok=True)
     (ROOT / "top" / "index.html").write_text(TOP_HTML, "utf-8")
     (ROOT / "robots.txt").write_text(
-        "User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n" % BASE, "utf-8")
+        "User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\nSitemap: %s/sitemap-core.xml\n" % (BASE, BASE),
+        "utf-8")
     print("pages:", len(urls), "sitemap entries:", len(urls) + 2)
 
 

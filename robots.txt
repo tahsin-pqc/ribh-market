@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://rebh.pages.dev/sitemap.xml
+Sitemap: https://rebh.pages.dev/sitemap-core.xml
