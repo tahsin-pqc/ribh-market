@@ -107,7 +107,8 @@ svg{flex-shrink:0;vertical-align:middle}
 .title{margin:0;color:var(--ink);font-size:13.5px;font-weight:600;line-height:1.45;min-height:2.9em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;text-align:start}
 .card:hover .title{color:#0a6747;text-decoration:underline;text-underline-offset:2px}
 .price-row{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;margin-block-start:auto;min-height:27px}
-.price{font-size:21px;letter-spacing:-.035em;font-weight:700;line-height:1.2;color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+.price{display:inline-flex;align-items:baseline;gap:3px;font-size:21px;letter-spacing:-.035em;font-weight:700;line-height:1.2;color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+.price>*{flex:none;white-space:nowrap}
 .price small{font:600 11.5px/1.2 var(--text);letter-spacing:0;color:var(--muted)}
 .old{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
 .price.price-store{font-size:13px;font-weight:700;color:#225b46;letter-spacing:0;line-height:1.3;background:#e8f2eb;padding:4px 7px;border-radius:5px}
@@ -294,6 +295,8 @@ svg{flex-shrink:0;vertical-align:middle}
   .strip{display:none}
   .strip .strip-grid,.today .grid{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(150px,46%);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:none;padding-block-end:6px;margin-inline:-14px;padding-inline:14px}
   .today .grid{grid-auto-columns:minmax(132px,42%)}
+  .today .grid .price,.strip .grid .price{font-size:17px}
+  .today .grid .price small,.strip .grid .price small{font-size:10.5px}
   .strip .strip-grid::-webkit-scrollbar,.today .grid::-webkit-scrollbar{display:none}
   .strip .strip-grid>.card,.today .grid>.card{scroll-snap-align:start}
 }
