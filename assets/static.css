@@ -175,3 +175,6 @@
 .verdict .v-text{flex:1 1 180px;min-width:0}
 .verdict .rank-bar{flex:0 0 90px}
 @media(max-width:700px){.verdict .rank-bar{flex:1 1 100%;width:100%;margin:2px 0 0}}
+
+.buybar{transition:transform .18s ease,opacity .18s ease}
+.buybar.is-hidden{transform:translateY(130%);opacity:0;pointer-events:none}

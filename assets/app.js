@@ -637,6 +637,20 @@
     paintBadge();
   }
 
+  /* ---------- the sticky buy bar follows the purchase block ---------- */
+  function initBuybar() {
+    const bar = document.querySelector('.buybar');
+    const purchase = document.querySelector('.purchase');
+    if (!bar || !purchase || !('IntersectionObserver' in window)) return;
+    bar.classList.add('is-hidden');
+    const io = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        bar.classList.toggle('is-hidden', entry.isIntersecting);
+      });
+    }, {rootMargin: '0px 0px -8% 0px'});
+    io.observe(purchase);
+  }
+
   /* ---------- share menu ---------- */
   document.addEventListener('click', event => {
     const trigger = event.target.closest && event.target.closest('[data-share-menu]');
@@ -805,6 +819,7 @@
   document.addEventListener('ribh:saved', paintBadge);
   initCatalogue();
   initProduct();
+  initBuybar();
   initSavedPage();
   initRecent();
   initReturning();
