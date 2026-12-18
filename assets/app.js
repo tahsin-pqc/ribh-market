@@ -337,6 +337,7 @@
     let categoryRows, meta, filtered = false, mode = 'd', serverHTML = grid.innerHTML;
     let seen = new Set();
     const PAGE_SIZE = 24;
+    const SEARCH_PAINT = 96;   /* a search shows this many rows before the button */
     const min = get('fmin'), max = get('fmax'), off = get('fdisc');
     const allowedModes = ['d', 'cheap', 'rich', 'disc'];
     const params0 = new URLSearchParams(location.search);
@@ -418,8 +419,8 @@
       btn(buffer.length > 0);
       if (!seen.size) note('مفيش منتجات بالفلتر ده. جرّب توسّع السعر أو تقلّل الخصم.');
     }
-    function appendSearch() {
-      const set = buffer.splice(0, PAGE_SIZE);
+    function appendSearch(size) {
+      const set = buffer.splice(0, size || PAGE_SIZE);
       grid.insertAdjacentHTML('beforeend', set.map(hit).join(''));
       btn(buffer.length > 0);
       paintPressed(grid);
@@ -499,7 +500,6 @@
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       const all = [], found = [], pending = [], shown = new Set();
-      const STREAM_CAP = 96;   /* a search never paints more than this at once */
       let carry = '', started = false, painted = 0;
       btn(false);
       const paint = rows => {
@@ -514,7 +514,7 @@
       const flush = final => {
         if (!pending.length) return;
         pending.sort((a, b) => b[0] - a[0]);
-        const room = Math.max(0, STREAM_CAP - painted);
+        const room = Math.max(0, SEARCH_PAINT - painted);
         const take = pending.splice(0, final ? Math.min(room, pending.length) : Math.min(room, PAGE_SIZE));
         if (!take.length) return;
         painted += take.length;
@@ -589,7 +589,7 @@
         best.addEventListener('click', () => {
           grid.innerHTML = '';
           buffer = searchRows.slice();
-          appendSearch();
+          appendSearch(SEARCH_PAINT);
           updateCount(matched, 'نتيجة');
           best.hidden = true;
         });
@@ -659,7 +659,7 @@
             hint.className = 'near-note';
             hint.textContent = `مفيش نتيجة مطابقة لـ «${query}». دي أقرب حاجات لقيناها:`;
             grid.parentElement.insertBefore(hint, grid);
-            appendSearch();
+            appendSearch(SEARCH_PAINT);
             return;
           }
           const words2 = (suggest.words || []).slice(0, 6);
@@ -670,7 +670,7 @@
         buffer = searchRows.slice(); matched = buffer.length;
         updateCount(matched, 'نتيجة');
         grid.innerHTML = ''; grid.classList.add('search-results');
-        drawFacets(buffer); appendSearch();
+        drawFacets(buffer); appendSearch(SEARCH_PAINT);
       } catch (_) { failure(token, 'البحث ما فتحش. جرّب تاني.', true); }
       finally { if (token === epoch) setBusy(false); }
     }
@@ -774,7 +774,7 @@
         if (heading) heading.textContent = `نتايج «${query}» في القسم`;
         updateCount(rows.length, 'نتيجة في القسم');
         grid.classList.add('search-results');
-        appendSearch();
+        appendSearch(SEARCH_PAINT);
       } catch (_) { failure(token, 'البحث ما فتحش. جرّب تاني.', true); }
       finally { if (token === epoch) setBusy(false); }
     }
@@ -872,7 +872,7 @@
       grid.innerHTML = '';
       grid.classList.add('search-results');
       buffer = rows.slice();
-      appendSearch();
+      appendSearch(SEARCH_PAINT);
       chip.parentElement.querySelectorAll('[data-facet]').forEach(el => {
         const on = el === chip;
         el.classList.toggle('chip-on', on);
