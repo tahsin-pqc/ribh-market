@@ -456,12 +456,17 @@
     }
     async function suggest() {
       const list = get('qs');
-      if (!list || list.options.length) return;
-      try {
-        const words = await read(`${base}t.json`);
-        list.innerHTML = words.map(w => `<option value="${h(w)}"></option>`).join('');
-        suggest.words = words;
-      } catch (_) { /* suggestions are a nicety */ }
+      if (list && !list.options.length) {
+        try {
+          const words = await read(`${base}t.json`);
+          list.innerHTML = words.map(w => `<option value="${h(w)}"></option>`).join('');
+          suggest.words = words;
+        } catch (_) { /* suggestions are a nicety */ }
+      }
+      /* warm the search index while the visitor is still typing, so the first
+         search does not wait on a megabyte after they press enter */
+      const idle = window.requestIdleCallback || (fn => setTimeout(fn, 300));
+      idle(() => { index().catch(() => {}); });
     }
     async function find(raw, scroll) {
       query = raw.trim();

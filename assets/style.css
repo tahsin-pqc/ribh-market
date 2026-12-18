@@ -283,3 +283,10 @@ svg{flex-shrink:0;vertical-align:middle}
 /* ---- arrival: below-the-fold sections stay out of the first paint ---- */
 .related,.catindex,.today,.strip,.foot{content-visibility:auto;contain-intrinsic-size:auto 420px}
 .near-note{margin:10px 0 6px;padding:9px 12px;border:1px solid #d6e2da;border-radius:9px;background:#fbfdfb;color:var(--muted);font-size:12.5px}
+
+/* ---- phones: the strips become one row each so the catalogue starts sooner ---- */
+@media(max-width:700px){
+  .strip .strip-grid,.today .grid{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(150px,46%);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:none;padding-block-end:6px;margin-inline:-14px;padding-inline:14px}
+  .strip .strip-grid::-webkit-scrollbar,.today .grid::-webkit-scrollbar{display:none}
+  .strip .strip-grid>.card,.today .grid>.card{scroll-snap-align:start}
+}
