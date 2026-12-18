@@ -816,18 +816,18 @@ def product_page(cc, p, cat_items=None, hist=None):
     out += f'''<div class="wrap product-shell" data-product data-sku="{esc(sku)}" data-cc="{cc}" data-cat="{esc(cat)}" data-price="{price if has_price else ''}" data-old="{old if has_disc else ''}">
 <p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> <span aria-hidden="true">‹</span> <a href="{cat_url}">{esc(cat)}</a> <span aria-hidden="true">‹</span> <span>تفاصيل المنتج</span></p>
 <article class="product-main">
-  <div class="product-heading"><p class="eyebrow">{esc(c['merchant'])} <span aria-hidden="true">·</span> {esc(cat)}</p><h1 dir="auto">{esc(display)}</h1></div>
+  <div class="product-heading"><img class="head-thumb" src="{esc(small)}" alt="" aria-hidden="true" width="76" height="76" loading="lazy" decoding="async"><p class="eyebrow">{esc(c['merchant'])} <span aria-hidden="true">·</span> {esc(cat)}</p><h1 dir="auto">{esc(display)}</h1></div>
   <figure class="product-picture"><img src="{esc(small)}" srcset="{esc(small)} 320w, {esc(large)} 640w" sizes="(max-width: 700px) calc(100vw - 48px), 480px" alt="{esc(name)}" width="600" height="600" fetchpriority="high"></figure>
   <div class="purchase">
     <p class="eyebrow">عند {esc(c['merchant'])}</p>
     {price_html}
     <a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={sku}&amp;cc={cc}">شوف المنتج على نون {icon('external')}</a>
-    <p class="hesitate">مش مستعجل؟ <button class="linkish" type="button" data-save-hint>احفظه</button> — بنسجّل السعر اللي شفته، ولما ترجع هتلاقي اللي نزل.</p>
     <p class="aff">إحنا دليل، مش متجر: بنقرا سعر نون كل يوم، والشراء والدفع والشحن عند نون. بعض اللينكات أفلييت والسعر ما بيتغيرش عليك.</p>
   </div>
   <div class="product-details">
     <p class="shop-note">{icon('check')} <span>الشراء والدفع والشحن عند نون. السعر النهائي هو اللي على صفحة المتجر.</span></p>
     <div class="product-actions"><button class="product-save" type="button" aria-pressed="false">{HEART}<span>احفظ</span></button><button class="compare" type="button" data-compare aria-pressed="false">{icon('compare')} قارن</button><div class="share-wrap"><button class="share" type="button" data-share-menu aria-expanded="false">{icon('link')} شارك</button><div class="share-menu" hidden><a href="{share}" target="_blank" rel="nofollow noopener">واتساب</a><a href="{tg}" target="_blank" rel="nofollow noopener">تيليجرام</a><button type="button" data-copy="{url}">انسخ اللينك</button></div></div><a href="{report}">بلّغ عن مشكلة</a></div>
+    <p class="hesitate">مش مستعجل؟ <button class="linkish" type="button" data-save-hint>احفظه</button> — بنسجّل السعر اللي شفته، ولما ترجع هتلاقي اللي نزل.</p>
     {facts}
     <p class="tg"><a href="https://t.me/ribh_market" target="_blank" rel="noopener">تابع عروض رِبح على تيليجرام {icon('arrow')}</a></p>
     {details}
