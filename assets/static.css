@@ -15,7 +15,8 @@
 .frow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-block-end:8px}
 .filter-body label{display:grid;gap:3px;font-size:12px;color:var(--muted)}
 .filter-body input,.filter-body select{width:100%;min-width:0}
-.product-main{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);grid-template-rows:auto 1fr;grid-template-areas:'picture heading' 'picture details';column-gap:30px;row-gap:12px;padding:20px;background:white;border:1px solid var(--line);border-radius:var(--radius);align-items:start}
+.product-main{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);grid-template-rows:auto auto 1fr;grid-template-areas:'picture heading' 'picture purchase' 'picture details';column-gap:30px;row-gap:12px;padding:20px;background:white;border:1px solid var(--line);border-radius:var(--radius);align-items:start}
+.purchase{grid-area:purchase}
 .product-heading{grid-area:heading;padding-block-start:4px}
 .product-heading h1{margin:5px 0 0;font-size:clamp(20px,2.3vw,29px);font-weight:700;line-height:1.28;letter-spacing:-.025em;overflow-wrap:anywhere;text-align:start}
 .product-picture{grid-area:picture;margin:0;display:grid;place-items:center;min-width:0;min-height:335px;height:100%;border:1px solid var(--line);border-radius:9px;padding:15px;background:#fff}
@@ -54,7 +55,7 @@
 .cmsg.bad{color:#9b2f25;font-weight:600}
 @media(max-width:880px){.product-main{column-gap:17px;padding:14px}}
 @media(max-width:700px){
-  .product-main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:'heading' 'picture' 'details';gap:9px;padding:11px}
+  .product-main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:'heading' 'purchase' 'picture' 'details';gap:9px;padding:11px}
   .product-heading{padding:0}.product-heading h1{font-size:21px;margin-block-start:3px}.product-heading .eyebrow{font-size:11px}
   .product-picture{min-height:0;padding:8px;height:auto}
   .product-picture img{height:clamp(160px,46vw,255px)}
@@ -161,3 +162,16 @@
 .band-sec{margin:18px 0}
 .band-sec h2{font-size:clamp(19px,2.6vw,24px);margin:0 0 6px}
 .peers.cheaper .sec-head h2{color:#12563c}
+
+/* ---- one share button with a small menu ---- */
+.share-wrap{position:relative;display:inline-block}
+.product-actions .share{display:inline-flex;align-items:center;gap:5px;background:#fff;border:1px solid #cbdad0;padding:5px 10px;border-radius:6px;color:var(--green);font-weight:600;font-size:13px}
+.product-actions .share svg{width:14px;height:14px}
+.share-menu{position:absolute;inset-block-start:calc(100% + 5px);inset-inline-start:0;z-index:6;min-width:150px;display:grid;padding:5px;border:1px solid var(--line);border-radius:9px;background:#fff;box-shadow:0 8px 22px rgba(16,40,32,.14)}
+.share-menu[hidden]{display:none}
+.share-menu a,.share-menu button{display:block;width:100%;padding:7px 9px;border:0;border-radius:6px;background:none;color:var(--ink);font-size:13px;font-weight:600;text-align:start}
+.share-menu a:hover,.share-menu button:hover{background:var(--soft);color:var(--green)}
+.verdict .v-rank{flex-wrap:wrap;gap:4px 6px}
+.verdict .v-text{flex:1 1 180px;min-width:0}
+.verdict .rank-bar{flex:0 0 90px}
+@media(max-width:700px){.verdict .rank-bar{flex:1 1 100%;width:100%;margin:2px 0 0}}

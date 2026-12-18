@@ -730,8 +730,8 @@ def product_page(cc, p, cat_items=None, hist=None):
         if rank:
             pct_rank, pop = rank
             verdict_items.append(
-                f'<li class="v-rank">{icon("down")} أرخص من <bdi>{pct_rank}%</bdi> من المنتجات اللي بنعرض سعرها '
-                f'في القسم ({pop:,} منتج)<span class="rank-bar" aria-hidden="true">'
+                f'<li class="v-rank"><span class="v-text">أرخص من <bdi>{pct_rank}%</bdi> من المنتجات اللي '
+                f'بنعرض سعرها في القسم ({pop:,} منتج)</span><span class="rank-bar" aria-hidden="true">'
                 f'<i style="width:{pct_rank}%"></i></span></li>')
         if drop:
             verdict_items.append(
@@ -787,16 +787,16 @@ def product_page(cc, p, cat_items=None, hist=None):
 <article class="product-main">
   <div class="product-heading"><p class="eyebrow">{esc(c['merchant'])} <span aria-hidden="true">·</span> {esc(cat)}</p><h1 dir="auto">{esc(display)}</h1></div>
   <figure class="product-picture"><img src="{esc(small)}" srcset="{esc(small)} 320w, {esc(large)} 640w" sizes="(max-width: 700px) calc(100vw - 48px), 480px" alt="{esc(name)}" width="600" height="600" fetchpriority="high"></figure>
+  <div class="purchase">
+    <p class="eyebrow">عند {esc(c['merchant'])}</p>
+    {price_html}
+    <a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={sku}&amp;cc={cc}">شوف المنتج على نون {icon('external')}</a>
+    <p class="hesitate">مش مستعجل؟ <button class="linkish" type="button" data-save-hint>احفظه</button> — بنسجّل السعر اللي شفته، ولما ترجع هتلاقي اللي نزل.</p>
+    <p class="aff">إحنا دليل، مش متجر: بنقرا سعر نون كل يوم، والشراء والدفع والشحن عند نون. بعض اللينكات أفلييت والسعر ما بيتغيرش عليك.</p>
+  </div>
   <div class="product-details">
-    <div class="purchase">
-      <p class="eyebrow">عند {esc(c['merchant'])}</p>
-      {price_html}
-      <a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={sku}&amp;cc={cc}">شوف المنتج على نون {icon('external')}</a>
-      <p class="hesitate">مش مستعجل؟ <button class="linkish" type="button" data-save-hint>احفظه</button> — بنسجّل السعر اللي شفته، ولما ترجع هتلاقي اللي نزل.</p>
-      <p class="aff">إحنا دليل، مش متجر: بنقرا سعر نون كل يوم، والشراء والدفع والشحن عند نون. بعض اللينكات أفلييت والسعر ما بيتغيرش عليك.</p>
-    </div>
     <p class="shop-note">{icon('check')} <span>الشراء والدفع والشحن عند نون. السعر النهائي هو اللي على صفحة المتجر.</span></p>
-    <div class="product-actions"><button class="product-save" type="button" aria-pressed="false">{HEART}<span>احفظ</span></button><button class="compare" type="button" data-compare aria-pressed="false">{icon('compare')} قارن</button><button class="copy" type="button" data-copy="{url}">{icon('link')} انسخ اللينك</button><a class="share" href="{share}" target="_blank" rel="nofollow noopener">شارك على واتساب</a><a class="share" href="{tg}" target="_blank" rel="nofollow noopener">شارك على تيليجرام</a><a href="{report}">بلّغ عن مشكلة</a></div>
+    <div class="product-actions"><button class="product-save" type="button" aria-pressed="false">{HEART}<span>احفظ</span></button><button class="compare" type="button" data-compare aria-pressed="false">{icon('compare')} قارن</button><div class="share-wrap"><button class="share" type="button" data-share-menu aria-expanded="false">{icon('link')} شارك</button><div class="share-menu" hidden><a href="{share}" target="_blank" rel="nofollow noopener">واتساب</a><a href="{tg}" target="_blank" rel="nofollow noopener">تيليجرام</a><button type="button" data-copy="{url}">انسخ اللينك</button></div></div><a href="{report}">بلّغ عن مشكلة</a></div>
     {facts}
     <p class="tg"><a href="https://t.me/ribh_market" target="_blank" rel="noopener">تابع عروض رِبح على تيليجرام {icon('arrow')}</a></p>
     {details}

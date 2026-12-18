@@ -637,6 +637,23 @@
     paintBadge();
   }
 
+  /* ---------- share menu ---------- */
+  document.addEventListener('click', event => {
+    const trigger = event.target.closest && event.target.closest('[data-share-menu]');
+    const openMenus = document.querySelectorAll('.share-menu:not([hidden])');
+    if (trigger) {
+      event.preventDefault();
+      const menu = trigger.parentElement.querySelector('.share-menu');
+      const wasOpen = menu && !menu.hidden;
+      openMenus.forEach(m => { m.hidden = true; });
+      if (menu) { menu.hidden = wasOpen; trigger.setAttribute('aria-expanded', String(!wasOpen)); }
+      return;
+    }
+    if (!event.target.closest || !event.target.closest('.share-menu')) {
+      openMenus.forEach(m => { m.hidden = true; });
+    }
+  });
+
   /* ---------- copy a link ---------- */
   document.addEventListener('click', event => {
     const hint = event.target.closest && event.target.closest('[data-save-hint]');
