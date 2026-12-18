@@ -30,7 +30,9 @@
   const BRAND_ALIASES = {
     'ريلمي': 'realme', 'ريال مي': 'realme', 'اوبو': 'oppo', 'فيفو': 'vivo',
     'شاومي': 'xiaomi', 'شياومي': 'xiaomi', 'ريدمي': 'redmi', 'بوكو': 'poco',
-    'سامسونج': 'samsung', 'سامسونغ': 'samsung', 'جالاكسي': 'galaxy',
+    /* a value may list more than one spelling, separated by | : titles spell
+       Samsung phones either "Samsung" or "Galaxy", so both are the same brand */
+    'سامسونج': 'samsung|galaxy', 'سامسونغ': 'samsung|galaxy', 'جالاكسي': 'galaxy',
     'ايفون': 'iphone', 'أيفون': 'iphone', 'ابل': 'apple', 'أبل': 'apple', 'ايباد': 'ipad',
     'هواوي': 'huawei', 'هونر': 'honor', 'انفينكس': 'infinix', 'تكنو': 'tecno',
     'نوكيا': 'nokia', 'ون بلس': 'oneplus', 'موتورولا': 'motorola', 'لينوفو': 'lenovo',
@@ -55,7 +57,32 @@
     for (const [arabic, latin] of Object.entries(BRAND_ALIASES)) {
       if (arabic.includes(' ') && text.includes(arabic)) text = text.split(arabic).join(latin);
     }
-    return text.split(' ').map(word => BRAND_ALIASES[word] || word).join(' ').trim();
+    return text.split(' ').map(word => (BRAND_ALIASES[word] || word).split('|')[0]).join(' ').trim();
+  };
+  /* every spelling that means the same brand, so a query word can match a title
+     that spells the brand the other way */
+  const SAME_BRAND = (() => {
+    const map = {};
+    for (const value of Object.values(BRAND_ALIASES)) {
+      const parts = value.split('|');
+      if (parts.length > 1) parts.forEach(part => { map[part] = parts; });
+    }
+    return map;
+  })();
+  /* how well one product's normalized text answers a normalized query, or -1
+     when it does not answer it at all */
+  const matchScore = (text, needle, words) => {
+    let score = text.includes(needle) ? 14 : 0;
+    for (const word of words) {
+      let best = -1;
+      for (const alt of (SAME_BRAND[word] || [word])) {
+        const at = text.indexOf(alt);
+        if (at >= 0 && (best < 0 || at < best)) best = at;
+      }
+      if (best < 0) return -1;
+      score += best === 0 ? 8 : (text[best - 1] === ' ' ? 3 : 1);
+    }
+    return score;
   };
   const month = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
   const day = iso => {
@@ -302,7 +329,8 @@
     const get = id => document.getElementById(id);
     const { catalog: kind, base, pageBase, cc, pages, total, built } = catalog.dataset;
     const grid = get('grid'), more = get('more'), count = get('count'), sort = get('sort');
-    const category = kind === 'category', form = get('market-search'), input = get('q'), section = get('all-sec');
+    const category = kind === 'category', input = get('q'), section = get('all-sec');
+    const form = get('market-search') || document.querySelector('form.market-search');
     const merchant = merchantOf(cc);
     const cache = new Map();
     let epoch = 0, busy = false, query = '', page = 0, buffer = [], searchIndex = [], matched = 0, searchRows = [];
@@ -491,13 +519,8 @@
         if (token !== epoch) return;
         const words = needle.split(' '), found = [];
         rows.forEach(([r, text]) => {
-          let score = text.includes(needle) ? 14 : 0;
-          for (const word of words) {
-            const where = text.indexOf(word);
-            if (where < 0) return;
-            score += where === 0 ? 8 : (text[where - 1] === ' ' ? 3 : 1);
-          }
-          found.push([score, r]);
+          const score = matchScore(text, needle, words);
+          if (score >= 0) found.push([score, r]);
         });
         found.sort((a, b) => b[0] - a[0]);
         if (!found.length) {
@@ -585,7 +608,60 @@
       catch (_) { failure(token, 'التحميل ما كملش. جرّب تاني.', !seen.size); }
       finally { if (token === epoch) setBusy(false); }
     }
+    /* search inside the department you are already in, instead of throwing the
+       visitor back to the home page. Same scoring as the global search, but the
+       haystack is only this department's rows. */
+    let catText = null;
+    const categoryText = () => catText || (catText = categoryRows.map(r => [r, norm(r[1])]));
+    async function findInCategory(raw) {
+      query = raw.trim();
+      const needle = norm(query);
+      const heading = get('catalog-title') || document.querySelector('main h1');
+      const token = reset(true);
+      const p = new URLSearchParams();
+      if (needle) p.set('q', query);
+      params(p);
+      if (!needle) {
+        query = '';
+        if (heading) heading.textContent = categoryTitle;
+        updateCount(+total, 'منتج في القسم');
+        btn(seen.size < +total);
+        return;
+      }
+      setBusy(true);
+      if (heading) heading.textContent = 'نتائج البحث';
+      count.textContent = 'بندوّر في القسم…';
+      try {
+        if (!categoryRows) categoryRows = (await Promise.all(Array.from({length: +pages}, (_, i) => read(`${base}${i + 1}.json`)))).flat();
+        if (token !== epoch) return;
+        const words = needle.split(' '), found = [];
+        for (const [r, text] of categoryText()) {
+          const score = matchScore(text, needle, words);
+          if (score >= 0) found.push([score, r]);
+        }
+        found.sort((a, b) => b[0] - a[0]);
+        const rows = found.map(x => x[1]);
+        buffer = rows.slice();
+        grid.innerHTML = '';
+        if (!rows.length) {
+          updateCount(0, 'نتيجة في القسم');
+          btn(false);
+          note(`مفيش «${query}» في القسم ده.`, []);
+          const all = document.createElement('p');
+          all.className = 'near-note';
+          all.innerHTML = `<a href="/?q=${encodeURIComponent(query)}#all-sec">دوّر على «${h(query)}» في كل السوق</a>`;
+          (grid.querySelector('.empty') || grid).appendChild(all);
+          return;
+        }
+        if (heading) heading.textContent = `نتايج «${query}» في القسم`;
+        updateCount(rows.length, 'نتيجة في القسم');
+        grid.classList.add('search-results');
+        appendSearch();
+      } catch (_) { failure(token, 'البحث ما فتحش. جرّب تاني.', true); }
+      finally { if (token === epoch) setBusy(false); }
+    }
     const p = new URLSearchParams(location.search);
+    const categoryTitle = ((get('catalog-title') || document.querySelector('main h1') || {}).textContent || 'تصفّح المنتجات').trim();
     reset(true); btn(seen.size < +total);
     paintPressed(grid);
     more.addEventListener('click', moreRows);
@@ -605,6 +681,14 @@
         chip.setAttribute('aria-pressed', String(on));
       });
       if (p.has('min') || p.has('max') || p.has('d') || p.has('sort') || brand) apply();
+      if (form) form.addEventListener('submit', event => {
+        event.preventDefault();
+        findInCategory(input.value);
+        if (section) section.scrollIntoView({block: 'start'});
+        else grid.scrollIntoView({block: 'start'});
+      });
+      if (input) input.addEventListener('search', () => { if (!input.value && query) findInCategory(''); });
+      if (p.has('q')) { if (input) input.value = p.get('q').slice(0, 120); findInCategory(p.get('q')); }
     } else {
       const homeSort = get('home-sort');
       if (homeSort) homeSort.hidden = false;
