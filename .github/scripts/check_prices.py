@@ -38,6 +38,23 @@ def main():
             if price and not v.get(sku):
                 problems.append(f"{cc}:{sku} shows a price with no verification date")
 
+    # rule 4: a discount percentage is the merchant's printed number, never ours
+    pct = {}
+    for cc in ("eg", "ae"):
+        f = DATA / f"{cc}.json"
+        if f.exists():
+            pct.update(json.loads(f.read_text("utf-8")).get("merchant_pct") or {})
+    for page in sorted(ROOT.glob("p/*/*/index.html")):
+        sku = page.parent.name
+        html = page.read_text("utf-8")
+        m = re.search(r'خصم\s*<bdi>(\d+)%</bdi>', html)
+        if m:
+            shown = int(m.group(1))
+            if sku not in pct:
+                problems.append(f"{page.relative_to(ROOT)} prints خصم {shown}% with no merchant figure stored")
+            elif int(pct[sku]) != shown:
+                problems.append(f"{page.relative_to(ROOT)} prints خصم {shown}% but the merchant printed {pct[sku]}%")
+
     for page in sorted(ROOT.glob("budget/*/*/*/index.html")):
         html = page.read_text("utf-8")
         m = re.search(r'<p class="heading-meta"><bdi>([\d,]+)</bdi> منتج', html)

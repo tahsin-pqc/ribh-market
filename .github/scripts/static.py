@@ -265,11 +265,12 @@ def age_days(sku):
 
 
 def tier_of(sku):
-    """1 = fresh (price, discount, date), 2 = dated price (no discount), 3 = no price."""
+    """1 = fresh (price, discount, date), 2 = last known price with its date (no discount),
+    3 = no price (unverified for more than 30 days)."""
     a = age_days(sku)
     if a <= 3:
         return 1
-    if a <= 14:
+    if a <= 30:
         return 2
     return 3
 
@@ -562,19 +563,28 @@ def card_html(p, cc, rp):
 def _card_html(p, cc, rp):
     c = COUNTRY[cc]
     sku = pid(p[3])
-    has_price = bool(p[1]) and shows_price(sku)
+    unavail_since = UNAVAIL.get(sku)
+    has_price = bool(p[1]) and shows_price(sku) and not unavail_since
     has_disc = has_price and shows_discount(sku) and p[2] and p[2] > p[1]
-    off = round((1 - p[1] / p[2]) * 100) if has_disc else 0
+    off = PCT.get(sku) if has_disc else None   # merchant's printed percentage only
     old = f'<s class="old"><bdi>{money(p[2])}</bdi></s>' if off else ''
-    chip = f'<span class="tag sale">خصم <bdi>{off}%</bdi></span>' if off >= 5 else ''
+    chip = f'<span class="tag sale">خصم <bdi>{off}%</bdi></span>' if off else ''
     drop = drop_info(HIST.get(sku)) if has_price else None
     drop_tag = (f'<span class="tag drop">نزل <bdi>{money(drop[0])}</bdi> {c["cur"]}</span>' if drop else '')
     img = image_variant(p[4], 320)
     saved_amount, _pct = saving_amount(p[1], p[2]) if has_disc else (0, 0)
+    # the saving is arithmetic on two prices we read; it is not a percentage claim
     save_chip = (f'<span class="saving-amt">وفّر <bdi>{money(saved_amount)}</bdi></span>'
-                 if saved_amount and off >= 5 else '')
-    value = f'<span class="price"><bdi>{money(p[1])}</bdi> <small>{c["cur"]}</small></span>{old}{save_chip}' if has_price else '<span class="price price-store">السعر عند المتجر</span>'
-    sub = ('آخر تحقق: ' + fresh_label(VERIFIED[sku])) if has_price else 'شوف السعر الحالي عند نون'
+                 if saved_amount and has_disc else '')
+    if unavail_since:
+        value = '<span class="price price-store">غير متوفر</span>'
+        sub = 'المتجر بيقول مش متوفر دلوقتي'
+    elif has_price:
+        value = f'<span class="price"><bdi>{money(p[1])}</bdi> <small>{c["cur"]}</small></span>{old}{save_chip}'
+        sub = 'آخر تحقق: ' + fresh_label(VERIFIED[sku])
+    else:
+        value = '<span class="price price-store">السعر عند المتجر</span>'
+        sub = 'شوف السعر الحالي عند نون'
     brand = brand_of(p[0])
     return (f'<article class="card" data-sku="{esc(sku)}" data-cat="{esc(p[5])}" data-brand="{esc(brand)}" data-price="{p[1] if has_price else ""}" data-old="{p[2] if has_disc else ""}">'
             f'<button class="save" type="button" aria-pressed="false" aria-label="حفظ المنتج">{HEART}</button>'
@@ -708,7 +718,8 @@ def product_page(cc, p, cat_items=None, hist=None):
     c = COUNTRY[cc]
     href, cat, merchant = p[3], p[5], (p[6] if len(p) > 6 else "noon")
     sku, name, price, old, img = pid(href), p[0], p[1], p[2], p[4]
-    has_price = bool(price) and shows_price(sku)
+    unavail_since = UNAVAIL.get(sku)
+    has_price = bool(price) and shows_price(sku) and not unavail_since
     has_disc = has_price and shows_discount(sku) and old and old > price
     vdate = ar_date(VERIFIED[sku]) if has_price else ''
     url = f"{BASE}/p/{cc}/{sku}/"
@@ -752,8 +763,8 @@ def product_page(cc, p, cat_items=None, hist=None):
     rank = PRICE_RANK.get(sku)
     if has_price:
         old_html = f' <s><bdi>{money(old)}</bdi></s>' if has_disc else ''
-        off = round((1 - price / old) * 100) if has_disc else 0
-        badge = f'<span class="tag sale">خصم <bdi>{off}%</bdi></span>' if off >= 5 else ''
+        off = PCT.get(sku) if has_disc else None   # the merchant's own printed number
+        badge = f'<span class="tag sale">خصم <bdi>{off}%</bdi></span>' if off else ''
         drop = drop_info((hist or {}).get(sku))
         amount, pct = saving_amount(price, old)
         save_line = (f'<p class="saving">توفير <bdi>{money(amount)}</bdi> {c["cur"]}</p>' if amount else '')
@@ -778,12 +789,22 @@ def product_page(cc, p, cat_items=None, hist=None):
         verdict_items.append(
             f'<li class="v-fresh">{icon("check")} آخر تحقق من السعر: {fresh_label(VERIFIED[sku])}</li>')
         verdict = '<ul class="verdict">' + ''.join(verdict_items) + '</ul>'
-        price_html = (f'<div class="purchase-value"><p class="priceline"><bdi>{money(price)}</bdi> '
+        stale = tier_of(sku) == 2
+        age_note = (f'<p class="price-age">آخر سعر معروف · آخر تحقق {ar_date(VERIFIED.get(sku))}</p>'
+                    if stale else '')
+        price_html = (f'<div class="purchase-value">{age_note}<p class="priceline"><bdi>{money(price)}</bdi> '
                       f'<small>{c["cur"]}</small>{old_html}</p>{badge}</div>{save_line}{verdict}')
     else:
-        why = ('السعر ممكن يختلف حسب البائع. راجع السعر النهائي على صفحة نون.' if sku in MULTI
-               else 'السعر مش متأكد منه دلوقتي. شوف السعر الحالي على صفحة نون.')
-        price_html = f'<p class="priceline price-store">السعر عند المتجر</p><p class="state">{why}</p>'
+        if unavail_since:
+            gone = (BUILD_DAY - datetime.date.fromisoformat(unavail_since)).days if unavail_since else 0
+            label = ('غير متوفر عند المتجر من ' + ar_date(unavail_since)) if gone >= 7 \
+                    else 'غير متوفر عند المتجر دلوقتي'
+            price_html = (f'<p class="priceline price-store">غير متوفر</p>'
+                          f'<p class="state">{label}. شوف صفحة نون لو رجع تاني.</p>')
+        else:
+            why = ('السعر ممكن يختلف حسب البائع. راجع السعر النهائي على صفحة نون.' if sku in MULTI
+                   else 'السعر مش متأكد منه دلوقتي. شوف السعر الحالي على صفحة نون.')
+            price_html = f'<p class="priceline price-store">السعر عند المتجر</p><p class="state">{why}</p>'
     facts_items = []
     brand = brand_of_cached(name)
     if brand:
@@ -1063,6 +1084,8 @@ def deals_page(cc, prods, n_top=48, best=False):
 
 HAVE = {}
 MULTI = set()
+UNAVAIL = {}   # sku -> "YYYY-MM-DD" the source first said unavailable
+PCT = {}       # sku -> the discount percentage the merchant itself printed
 SKUS = {}
 HIST = {}   # sku -> [(day, price, old)] from our own daily readings
 
@@ -1177,6 +1200,8 @@ def main():
         d = json.loads(f.read_text("utf-8"))
         MULTI.update(d.get("multiseller", []))
         VERIFIED.update(d.get("verified", {}))
+        UNAVAIL.update(d.get("unavailable") or {})
+        PCT.update(d.get("merchant_pct") or {})
         prods = d["products"]
         FEED_ROWS.extend((cc, p) for p in prods)
         by_cat = {}
