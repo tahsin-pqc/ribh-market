@@ -93,8 +93,28 @@ BANDS = {
     "eg": (500, 1000, 2000, 3000, 5000, 10000, 20000),
     "ae": (50, 100, 200, 500, 1000, 2000, 5000),
 }
+# Caps people actually type, taken from Google autocomplete for Egypt
+# («موبايل تحت 5000»، «افضل لابتوب تحت 20000»، «ساعة ذكية تحت 2000»). A cap here
+# is only used when it also passes the share test below, so the page stays a
+# filter rather than the whole department. The UAE has no equivalent data, so it
+# keeps the share-based rule alone.
+DEMAND_EG = {
+    "موبايلات": (5000, 7000, 10000),
+    "لابتوبات": (20000, 30000),
+    "تابلت": (5000, 10000),
+    "صوتيات": (1000, 2000),
+    "ساعات ذكية": (1000, 2000, 3000),
+    "شاشات وتلفزيون": (10000, 15000),
+    "أجهزة منزلية": (3000, 5000),
+    "مطبخ": (1000, 2000),
+    "أحذية": (1000, 2000),
+    "شنط": (500, 1000),
+    "عطور": (1000, 2000),
+    "عناية بالبشرة": (500, 1000),
+}
 BAND_MIN = 25          # enough products to be worth a page
-BAND_MAX_SHARE = 0.5   # and no more than half the department
+BAND_MAX_SHARE = 0.6   # a band holding most of the department is not a filter
+BAND_PER_DEPT = 3
 BAND_PAGES = 40        # hard cap per country
 
 
@@ -123,16 +143,27 @@ def band_good(cc, cat, items):
 
 
 def band_pages(cc, cat, items):
-    """At most one band page per department: the tightest band that still holds
-    BAND_MIN products and covers no more than BAND_MAX_SHARE of the department.
+    """Which budget pages this department gets.
 
-    One page per department stops these competing with each other, and the
-    tightest band is the one a shopper names when they search by budget.
+    Egypt: the caps people actually search for, kept only when each one holds at
+    least BAND_MIN products and covers at most BAND_MAX_SHARE of the department.
+    Elsewhere, or when no demanded cap qualifies: the tightest band that passes
+    the same two tests, so a department still gets one page rather than none.
     """
     good = band_good(cc, cat, items)
     total = len(good)
     if total < BAND_MIN:
         return []
+    out = []
+    for cap in DEMAND_EG.get(cat, ()) if cc == "eg" else ():
+        sel = [p for p in good if p[1] <= cap]
+        n = len(sel)
+        if BAND_MIN <= n <= BAND_MAX_SHARE * total:
+            out.append((cap, sel))
+        if len(out) >= BAND_PER_DEPT:
+            return out
+    if out:
+        return out
     for cap in sorted(BANDS.get(cc, ())):
         sel = [p for p in good if p[1] <= cap]
         n = len(sel)
@@ -930,7 +961,8 @@ def budget_page(cc, cat, cap, sel, bands):
     rp = "../../../../"
     cat_url = rp + "c/" + cc + "/" + slug + "/"
     hub = rp + "budget/" + cc + "/"
-    cap_txt = money(cap) + " " + c["cur"]
+    unit = "جنيه" if cc == "eg" else "درهم"
+    cap_txt = money(cap) + " " + unit
     shown = sel[:48]
     n = len(sel)
     title = cat + " تحت " + cap_txt + " في " + c["name"] + " | رِبح"
