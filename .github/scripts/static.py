@@ -757,6 +757,9 @@ def product_page(cc, p, cat_items=None, hist=None):
         drop = drop_info((hist or {}).get(sku))
         amount, pct = saving_amount(price, old)
         save_line = (f'<p class="saving">توفير <bdi>{money(amount)}</bdi> {c["cur"]}</p>' if amount else '')
+        low_pts = [(d, pr) for d, pr, _ in (hist or {}).get(sku, []) if pr]
+        low_val = min((pr for _, pr in low_pts), default=None) if (has_price and low_pts) else None
+        low_day = ([d for d, pr in low_pts if pr == low_val][0] if low_val is not None else None)
         verdict_items = []
         if rank:
             pct_rank, pop = rank
@@ -768,6 +771,10 @@ def product_page(cc, p, cat_items=None, hist=None):
             verdict_items.append(
                 f'<li class="v-drop">{icon("down")} نزل <bdi>{money(drop[0])}</bdi> {c["cur"]} '
                 f'عن قراءة {ar_day(drop[1])}</li>')
+        if low_val is not None:
+            verdict_items.append(
+                f'<li class="v-low"><span class="v-text">أقل سعر سجّلناه <bdi>{money(low_val)}</bdi> '
+                f'{c["cur"]} <span class="v-when">{ar_day(low_day)}</span></span></li>')
         verdict_items.append(
             f'<li class="v-fresh">{icon("check")} آخر تحقق من السعر: {fresh_label(VERIFIED[sku])}</li>')
         verdict = '<ul class="verdict">' + ''.join(verdict_items) + '</ul>'
@@ -783,11 +790,6 @@ def product_page(cc, p, cat_items=None, hist=None):
         facts_items.append(('الماركة', esc(brand.title())))
     facts_items.append(('القسم', f'<a href="{cat_url}">{esc(cat)}</a>'))
     facts_items.append(('المتجر', esc(c['merchant'])))
-    pts = [(d, pr) for d, pr, _ in (hist or {}).get(sku, []) if pr]
-    if has_price and pts:
-        lo = min(pr for _, pr in pts)
-        lo_day = [d for d, pr in pts if pr == lo][0]
-        facts_items.append(('أقل سعر سجّلناه', f'<bdi>{money(lo)}</bdi> {c["cur"]} <span>{ar_day(lo_day)}</span>'))
     facts = ('<dl class="facts">' + ''.join(f'<div><dt>{k}</dt><dd>{v}</dd></div>' for k, v in facts_items) + '</dl>')
     brand_peers = BRAND_PEERS.get(sku, [])
     variants = VARIANTS.get(sku, [])
