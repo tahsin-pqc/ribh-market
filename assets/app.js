@@ -485,6 +485,84 @@
       store.set(key, rows);
       return searchIndex;
     }
+    /* The same index, one row per line, so matching can start before the last
+       byte arrives. Cards are appended as they are found and nothing already on
+       screen ever moves: the first screenful is the order those matches arrived
+       in, and the rest follow behind them. If the stream fails at any point the
+       caller falls back to the whole-file path above, which returns exactly what
+       the site returned before this existed. */
+    async function streamSearch(needle, words, token) {
+      if (!window.fetch || !window.TextDecoder || !window.AbortController) return false;
+      let res;
+      try { res = await fetch(`${base}s-lines.json`); } catch (_) { return false; }
+      if (!res.ok || !res.body || !res.body.getReader) return false;
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      const all = [], found = [], pending = [], shown = new Set();
+      const STREAM_CAP = 96;   /* a search never paints more than this at once */
+      let carry = '', started = false, painted = 0;
+      btn(false);
+      const paint = rows => {
+        if (!started) {
+          started = true;
+          grid.innerHTML = '';
+          grid.classList.add('search-results');
+        }
+        grid.insertAdjacentHTML('beforeend', rows.map(hit).join(''));
+        paintPressed(grid);
+      };
+      const flush = final => {
+        if (!pending.length) return;
+        pending.sort((a, b) => b[0] - a[0]);
+        const room = Math.max(0, STREAM_CAP - painted);
+        const take = pending.splice(0, final ? Math.min(room, pending.length) : Math.min(room, PAGE_SIZE));
+        if (!take.length) return;
+        painted += take.length;
+        for (const x of take) shown.add(x[1][0]);
+        paint(take.map(x => x[1]));
+      };
+      const consume = line => {
+        if (!line) return;
+        let row;
+        try { row = JSON.parse(line); } catch (_) { return; }
+        all.push(row);
+        const score = matchScore(norm(row[1]), needle, words);
+        if (score < 0) return;
+        found.push([score, row]);
+        pending.push([score, row]);
+        if (pending.length >= PAGE_SIZE) flush(false);
+      };
+      try {
+        for (;;) {
+          const step = await reader.read();
+          if (step.done) break;
+          if (token !== epoch) { try { reader.cancel(); } catch (_) {} return true; }
+          carry += decoder.decode(step.value, {stream: true});
+          const parts = carry.split('\n');
+          carry = parts.pop();
+          for (const part of parts) consume(part);
+          if (found.length) updateCount(found.length, 'نتيجة لحد دلوقتي');
+        }
+        consume(carry);
+      } catch (_) {
+        try { reader.cancel(); } catch (_) {}
+        return false;   /* a broken stream is not an answer: use the whole file */
+      }
+      if (token !== epoch) return true;
+      searchIndex = all.map(r => [r, norm(r[1])]);
+      store.set(`ribh:idx:${cc}:${built || 'x'}`, all);
+      if (!found.length) return false;
+      flush(true);
+      found.sort((a, b) => b[0] - a[0]);
+      searchRows = found.map(x => x[1]);
+      matched = searchRows.length;
+      /* everything not on screen yet stays reachable behind the same button */
+      buffer = searchRows.filter(r => !shown.has(r[0]));
+      updateCount(matched, 'نتيجة');
+      btn(buffer.length > 0);
+      drawFacets(searchRows);
+      return true;
+    }
     async function suggest() {
       const list = get('qs');
       if (list && !list.options.length) {
@@ -494,10 +572,6 @@
           suggest.words = words;
         } catch (_) { /* suggestions are a nicety */ }
       }
-      /* warm the search index while the visitor is still typing, so the first
-         search does not wait on a megabyte after they press enter */
-      const idle = window.requestIdleCallback || (fn => setTimeout(fn, 300));
-      idle(() => { index().catch(() => {}); });
     }
     async function find(raw, scroll) {
       query = raw.trim();
@@ -518,9 +592,15 @@
       count.textContent = 'بندوّر في الكتالوج…';
       note('بندوّر في الكتالوج…'); setBusy(true);
       try {
+        const words = needle.split(' ');
+        if (!searchIndex.length) {
+          const streamed = await streamSearch(needle, words, token);
+          if (token !== epoch) return;
+          if (streamed) return;
+        }
         const rows = await index();
         if (token !== epoch) return;
-        const words = needle.split(' '), found = [];
+        const found = [];
         rows.forEach(([r, text]) => {
           const score = matchScore(text, needle, words);
           if (score >= 0) found.push([score, r]);

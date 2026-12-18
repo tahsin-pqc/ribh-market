@@ -105,6 +105,12 @@ def main():
 
         search = [[r[0], r[1], r[2], r[6], r[8]] for r in rows]
         write(out / "s.json", search)
+        # The same rows, one per line, so the browser can start matching while the
+        # file is still arriving instead of waiting for the last byte. Named .json
+        # so the host compresses it: an unknown extension would ship 1.8MB raw.
+        with open(out / "s-lines.json", "w", encoding="utf-8") as fh:
+            for row in search:
+                fh.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
         write(out / "meta.json", {
             "count": len(rows), "cats": cat_meta, "built": BUILD_DAY.isoformat(),
             "merchants": {k: {kk: vv for kk, vv in v.items() if kk != "commission"}
