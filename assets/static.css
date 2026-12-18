@@ -178,3 +178,16 @@
 
 .buybar{transition:transform .18s ease,opacity .18s ease}
 .buybar.is-hidden{transform:translateY(130%);opacity:0;pointer-events:none}
+
+/* the links under a category had no styling at all, so they ran together as
+   "123الصفحة اللي جاية". One row of tappable targets, current page filled. */
+.pager{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:16px 0 6px}
+.pager .page-link{display:inline-flex;align-items:center;justify-content:center;min-width:40px;min-height:40px;padding:6px 11px;border:1px solid #cbdad0;border-radius:7px;background:#fff;color:var(--green);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.2;text-align:center}
+.pager .page-link:hover{background:var(--soft);border-color:var(--green)}
+.pager .page-link[aria-current="page"]{background:var(--green);border-color:var(--green);color:#fff}
+.pager .page-gap{color:var(--muted);font-size:13px;padding:0 2px}
+@media (max-width:520px){
+  .pager{gap:5px}
+  .pager .page-link{min-width:38px;min-height:38px;padding:5px 9px;font-size:12.5px}
+  .pager .page-link.next,.pager .page-link.prev{flex:1 1 auto}
+}
