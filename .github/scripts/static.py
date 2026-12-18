@@ -778,7 +778,7 @@ def product_page(cc, p, cat_items=None, hist=None):
         if rank:
             pct_rank, pop = rank
             verdict_items.append(
-                f'<li class="v-rank"><span class="v-text">أرخص من <bdi>{pct_rank}%</bdi> من المنتجات '
+                f'<li class="v-rank"><span class="v-text">ترتيب السعر: أرخص من <bdi>{pct_rank}%</bdi> من المنتجات '
                 f'في القسم (<bdi>{pop:,}</bdi> منتج)</span>'
                 f'<span class="rank-bar" role="img" aria-label="أرخص من {pct_rank}% من منتجات القسم">'
                 f'<i style="width:{max(2, pct_rank)}%"></i></span></li>')
@@ -796,14 +796,14 @@ def product_page(cc, p, cat_items=None, hist=None):
             verdict_items.append(
                 f'<li class="v-low"><span class="v-text">أقل سعر سجّلناه <bdi>{money(low_val)}</bdi> '
                 f'{c["cur"]} <span class="v-when">يوم {ar_day(low_day)}</span></span></li>')
-        verdict_items.append(
-            f'<li class="v-fresh">{icon("check")} آخر تحقق من السعر: {fresh_label(VERIFIED[sku])}</li>')
         verdict = '<ul class="verdict">' + ''.join(verdict_items) + '</ul>'
+        # the verification date is what makes an old price honest, so it sits with the price
+        verify_pill = f'<p class="verified-pill">{icon("check")} آخر تحقق: {fresh_label(VERIFIED[sku])}</p>'
         stale = tier_of(sku) == 2
         age_note = (f'<p class="price-age">آخر سعر معروف · آخر تحقق {ar_date(VERIFIED.get(sku))}</p>'
                     if stale else '')
         price_html = (f'<div class="purchase-value">{age_note}<p class="priceline"><bdi>{money(price)}</bdi> '
-                      f'<small>{c["cur"]}</small>{old_html}</p>{badge}</div>{save_line}{verdict}')
+                      f'<small>{c["cur"]}</small>{old_html}</p>{badge}</div>{verify_pill}{save_line}{verdict}')
     else:
         if unavail_since:
             gone = (BUILD_DAY - datetime.date.fromisoformat(unavail_since)).days if unavail_since else 0
