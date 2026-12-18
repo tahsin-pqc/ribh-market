@@ -750,6 +750,7 @@ def product_page(cc, p, cat_items=None, hist=None):
           "&text=" + quote("\n".join(filter(None, (name, public_price))), safe=""))
     report = rp + 'contact/?about=' + quote(name)
     rank = PRICE_RANK.get(sku)
+    pts, lo, lo_day = [], 0, ''
     if has_price:
         old_html = f' <s><bdi>{money(old)}</bdi></s>' if has_disc else ''
         off = round((1 - price / old) * 100) if has_disc else 0
@@ -757,7 +758,20 @@ def product_page(cc, p, cat_items=None, hist=None):
         drop = drop_info((hist or {}).get(sku))
         amount, pct = saving_amount(price, old)
         save_line = (f'<p class="saving">توفير <bdi>{money(amount)}</bdi> {c["cur"]}</p>' if amount else '')
+        pts = [(d, pr) for d, pr, _ in (hist or {}).get(sku, []) if pr]
+        lo = min((pr for _, pr in pts), default=0)
+        lo_day = next((d for d, pr in pts if pr == lo), '')
         verdict_items = []
+        # is this the lowest price we have ever published for it? only our own
+        # readings can answer that, so one reading says nothing and stays quiet
+        if len(pts) >= 2:
+            if price <= lo:
+                verdict_items.append(
+                    f'<li class="v-low">{icon("check")} أقل سعر سجّلناه من {ar_day(pts[0][0])}</li>')
+            else:
+                verdict_items.append(
+                    f'<li class="v-low">أقل سعر سجّلناه: <bdi>{money(lo)}</bdi> {c["cur"]} '
+                    f'في {ar_day(lo_day)}</li>')
         if rank:
             pct_rank, pop = rank
             verdict_items.append(
@@ -783,10 +797,7 @@ def product_page(cc, p, cat_items=None, hist=None):
         facts_items.append(('الماركة', esc(brand.title())))
     facts_items.append(('القسم', f'<a href="{cat_url}">{esc(cat)}</a>'))
     facts_items.append(('المتجر', esc(c['merchant'])))
-    pts = [(d, pr) for d, pr, _ in (hist or {}).get(sku, []) if pr]
     if has_price and pts:
-        lo = min(pr for _, pr in pts)
-        lo_day = [d for d, pr in pts if pr == lo][0]
         facts_items.append(('أقل سعر سجّلناه', f'<bdi>{money(lo)}</bdi> {c["cur"]} <span>{ar_day(lo_day)}</span>'))
     facts = ('<dl class="facts">' + ''.join(f'<div><dt>{k}</dt><dd>{v}</dd></div>' for k, v in facts_items) + '</dl>')
     brand_peers = BRAND_PEERS.get(sku, [])
