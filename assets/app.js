@@ -552,16 +552,50 @@
       searchIndex = all.map(r => [r, norm(r[1])]);
       store.set(`ribh:idx:${cc}:${built || 'x'}`, all);
       if (!found.length) return false;
+      const paintedOrder = [...grid.querySelectorAll('[data-sku]')].map(el => el.dataset.sku);
       flush(true);
       found.sort((a, b) => b[0] - a[0]);
       searchRows = found.map(x => x[1]);
       matched = searchRows.length;
+      /* Offer the true order when the screen is measurably worse than it could be,
+         not merely different: either the first screen misses more than half of the
+         ten best matches, or the best match scores a whole grade above the card
+         that leads. Measured on 16 real queries, the "different top card" test
+         missed every case where the top agreed but the screen was thin. */
+      if (paintedOrder.length && searchRows.length) {
+        const painted = new Set(paintedOrder);
+        const topN = Math.min(10, searchRows.length);
+        const inTop = searchRows.slice(0, topN).filter(r => painted.has(r[0])).length;
+        const bestPainted = found.find(x => x[1][0] === paintedOrder[0]);
+        const margin = found[0][0] - (bestPainted ? bestPainted[0] : found[0][0]);
+        if (inTop * 2 < topN || margin >= 5) offerBestOrder();
+      }
       /* everything not on screen yet stays reachable behind the same button */
       buffer = searchRows.filter(r => !shown.has(r[0]));
       updateCount(matched, 'نتيجة');
       btn(buffer.length > 0);
       drawFacets(searchRows);
       return true;
+    }
+    /* one quiet control, only when the streamed order differs from the global one */
+    function offerBestOrder() {
+      let best = get('best-order');
+      if (!best) {
+        best = document.createElement('button');
+        best.type = 'button';
+        best.id = 'best-order';
+        best.className = 'chip chip-sort chip-order';
+        best.textContent = 'أفضل النتايج';
+        best.addEventListener('click', () => {
+          grid.innerHTML = '';
+          buffer = searchRows.slice();
+          appendSearch();
+          updateCount(matched, 'نتيجة');
+          best.hidden = true;
+        });
+        grid.parentElement.insertBefore(best, grid);
+      }
+      best.hidden = false;
     }
     async function suggest() {
       const list = get('qs');

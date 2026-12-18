@@ -311,3 +311,6 @@ svg{flex-shrink:0;vertical-align:middle}
   .chips::-webkit-scrollbar{display:none}
   .chips .chip{flex:none}
 }
+
+/* the one control that offers the global order when the streamed one differs */
+.chip-order{display:block;margin:0 0 9px}
