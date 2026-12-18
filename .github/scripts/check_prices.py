@@ -6,6 +6,9 @@ Rules, learned from real defects:
  1. A listing with more than one seller must never show a single price.
  2. A product the source marks unavailable must never keep a price.
  3. A page that states a count must state the count it renders.
+ 4. A percentage shown is the merchant's own printed number, never one we computed.
+ 5. A price or percentage may only come from the default product page buy box,
+    never from an offer-specific listing (a noon URL carrying an o= parameter).
 """
 import json, pathlib, re, sys
 
@@ -65,6 +68,15 @@ def main():
         cards = html.count('class="card"')
         if stated != cards:
             problems.append(f"{page.relative_to(ROOT)} states {stated} products but renders {cards} cards")
+
+    # rule 5: prices come from the default product page, never an offer-specific listing
+    for cc in ("eg", "ae"):
+        f = DATA / f"{cc}.json"
+        if not f.exists():
+            continue
+        for p in json.loads(f.read_text("utf-8"))["products"]:
+            if re.search(r"[?&]o=", p[3]):
+                problems.append(f"{cc}:{pid(p[3])} links an offer-specific listing ({p[3]})")
 
     if problems:
         print("price checks failed:")
