@@ -1305,6 +1305,18 @@ def main():
         sm.append(f"<url><loc>{u}</loc><lastmod>{mod}</lastmod></url>")
     sm.append("</urlset>")
     (ROOT / "sitemap.xml").write_text("\n".join(sm), "utf-8")
+    # A deliberately small sitemap of pages that certainly exist. If Google cannot
+    # read this one either, the problem is the host or the property, not the file.
+    core = [f"{BASE}/", f"{BASE}/ae/", f"{BASE}/best/", f"{BASE}/deals/eg/", f"{BASE}/deals/ae/",
+            f"{BASE}/budget/eg/", f"{BASE}/budget/ae/"]
+    core += [u for u in urls if "/c/" in u][:8]
+    core += [u for u in urls if "/p/" in u][:15]
+    csm = ['<?xml version="1.0" encoding="UTF-8"?>',
+           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    csm += [f"<url><loc>{u}</loc><lastmod>{UPDATED}</lastmod></url>" for u in core]
+    csm.append("</urlset>")
+    (ROOT / "sitemap-core.xml").write_text("\n".join(csm), "utf-8")
+    print("core sitemap urls:", len(core))
     (ROOT / "feed.xml").write_text(feed_xml(FEED_ROWS), "utf-8")
     (ROOT / "404.html").write_text(NF_HTML, "utf-8")
     (ROOT / "top").mkdir(parents=True, exist_ok=True)
