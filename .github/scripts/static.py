@@ -634,12 +634,17 @@ FOOT = """</main>
   <div class="row"><b>الأسعار</b><span>كل سعر مكتوب جنبه آخر يوم اتأكدنا منه من المتجر نفسه. المنتج اللي مأكدناش سعره قريب مكتوب عليه «السعر عند المتجر» بدل رقم، والسعر المعتمد هو اللي على المتجر وقت الشراء.</span></div>
   <div class="row"><b>الإفصاح</b><span>بعض اللينكات هنا أفلييت، والسعر اللي بتدفعه هو سعر المتجر ومش بيتغير بسببنا.</span></div>
   <div class="row"><b>تيليجرام</b><span>لو حابب تشوف عروض تانية بنلاقيها كل يوم: <a href="https://t.me/ribh_market" target="_blank" rel="noopener">قناة رِبح</a></span></div>
-  <div class="row"><b>التحديث</b><span>آخر تحديث للكتالوج: {updated}. بنعيد القراءة كل يوم.</span></div>
+  <div class="row"><b>التحديث</b><span>آخر تحديث للكتالوج: {updated}. بنقرا الأسعار على دفعات كل يوم، وكل منتج مكتوب جنبه آخر يوم اتأكدنا منه.</span></div>
   <div class="row"><b>الموقع</b><span><a href="{rp}about/">من نحن</a> · <a href="{rp}privacy/">سياسة الخصوصية</a> · <a href="{rp}terms/">شروط الاستخدام</a> · <a href="{rp}contact/">تواصل</a></span></div>
 </div></footer>
 </body></html>
 """
 FOOT = FOOT.replace("{updated}", ar_date(BUILD_DAY.isoformat()))
+
+
+def reads_word(n):
+    """How many readings we hold, in words: a count of two is قراءتين, not 2 قراءات."""
+    return 'قراءتين' if n == 2 else f'{n} قراءات'
 
 
 def history_block(cc, sku, series):
@@ -687,7 +692,7 @@ def history_block(cc, sku, series):
                           for d, pr in reversed(pts[-5:]))
                 + '</tbody></table></details>')
     head_html = (f'<div class="phist-head"><h2 id="phist-h">سجل السعر</h2>'
-                 f'<p>بنقرا سعر المنتج من {esc(c["merchant"])} كل يوم ونسجّله. الأرقام دي أسعار نشرناها في الأيام المكتوبة.</p></div>')
+                 f'<p>بنسجّل سعر المنتج من {esc(c["merchant"])} في كل قراءة. السجل هنا فيه {reads_word(len(pts))} من {ar_day(first_day)} لـ {ar_day(last_day)}، وكل رقم منها سعر نشرناه في اليوم المكتوب جنبه.</p></div>')
     changes, n_reads = stability(series)
     if n_reads >= 3:
         stab = (f'<p class="phist-stab">السعر اتغير <bdi>{changes}</bdi> مرة في آخر {n_reads} قراءات.</p>'
@@ -792,15 +797,16 @@ def product_page(cc, p, cat_items=None, hist=None):
             verdict_items.append(
                 f'<li class="v-drop">{icon("down")} نزل <bdi>{money(drop[0])}</bdi> {c["cur"]} '
                 f'عن قراءة {ar_day(drop[1])}</li>')
-        if low_val is not None and low_val == price:
+        if low_val is not None and low_val == price and len(low_pts) >= 2:
             # the current price IS the lowest we ever read: say that once, without
-            # printing the same number twice in a row
+            # printing the same number twice in a row. One reading is not a record, so
+            # a single point never gets called a low.
             verdict_items.append(
-                f'<li class="v-low"><span class="v-text">ده أقل سعر سجّلناه للمنتج ده '
-                f'<span class="v-when">(من {ar_day(low_day)})</span></span></li>')
-        elif low_val is not None:
+                f'<li class="v-low"><span class="v-text">ده أقل سعر في سجلنا للمنتج ده '
+                f'<span class="v-when">({reads_word(len(low_pts))} من {ar_day(low_pts[0][0])})</span></span></li>')
+        elif low_val is not None and len(low_pts) >= 2:
             verdict_items.append(
-                f'<li class="v-low"><span class="v-text">أقل سعر سجّلناه <bdi>{money(low_val)}</bdi> '
+                f'<li class="v-low"><span class="v-text">أقل سعر في سجلنا <bdi>{money(low_val)}</bdi> '
                 f'{c["cur"]} <span class="v-when">يوم {ar_day(low_day)}</span></span></li>')
         verdict = '<ul class="verdict">' + ''.join(verdict_items) + '</ul>'
         # the verification date is what makes an old price honest, so it sits with the price.
@@ -877,7 +883,7 @@ def product_page(cc, p, cat_items=None, hist=None):
     <p class="eyebrow">عند {esc(c['merchant'])}</p>
     {price_html}
     <a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={sku}&amp;cc={cc}">{buy_label} {icon('external')}</a>
-    <p class="aff">إحنا دليل، مش متجر: بنقرا سعر نون كل يوم، والشراء والدفع والشحن عند نون. بعض اللينكات أفلييت والسعر ما بيتغيرش عليك.</p>
+    <p class="aff">إحنا دليل، مش متجر: بنقرا أسعار نون على دفعات، وكل منتج مكتوب جنبه تاريخ آخر قراءة. الشراء والدفع والشحن عند نون. بعض اللينكات أفلييت والسعر ما بيتغيرش عليك.</p>
   </div>
   <div class="product-details">
     <p class="shop-note">{icon('check')} <span>الشراء والدفع والشحن عند نون. السعر النهائي هو اللي على صفحة المتجر.</span></p>
