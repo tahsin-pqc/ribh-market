@@ -18,6 +18,18 @@ product pages, write the parsed prices into `data/*.json`, rebuild, run the chec
 4. **Never delete a day's file to make a check pass.**
 5. **A day with no batch stays absent.** An absent day is honest; a borrowed day is not.
 
+6. **Clear a price only after two separate readings agree.** A page that comes back without a buy
+   box is not evidence that the product is gone: it is evidence that we could not read it. Reading
+   N53386811A on 19 December returned an empty body on the fast wait and a full page with 84 prices
+   on a full load, from the same browser. So a listing is marked unavailable only when two readings
+   taken in different batches both show the merchant saying it is unavailable and neither shows a
+   buy box. Until then the old price stays, with its old date, which the freshness line already
+   states plainly.
+
+   The two directions are not equal, and the rule follows the asymmetry: keeping a stale price for
+   a few hours costs a reader a moment of confusion, and wrongly clearing a live price costs a sale.
+   When the two readings disagree, the conservative reading wins: keep the price.
+
 ## Order of operations
 
 ```sh
