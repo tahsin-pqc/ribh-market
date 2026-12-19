@@ -770,12 +770,18 @@ def product_page(cc, p, cat_items=None, hist=None):
         badge = f'<span class="tag sale">خصم <bdi>{off}%</bdi></span>' if off else ''
         drop = drop_info((hist or {}).get(sku))
         amount, pct = saving_amount(price, old)
-        save_line = (f'<p class="saving">توفير <bdi>{money(amount)}</bdi> {c["cur"]}</p>' if amount else '')
+        # the saving is the merchant's was-price arithmetic, not our measurement, so it is
+        # attributed to the merchant instead of reading like a Ribh finding
+        save_line = (f'<p class="saving">توفير معلن من {esc(c["merchant"])}: '
+                     f'<bdi>{money(amount)}</bdi> {c["cur"]}</p>' if amount else '')
         low_pts = [(d, pr) for d, pr, _ in (hist or {}).get(sku, []) if pr]
         low_val = min((pr for _, pr in low_pts), default=None) if (has_price and low_pts) else None
         low_day = ([d for d, pr in low_pts if pr == low_val][0] if low_val is not None else None)
         verdict_items = []
-        if rank:
+        # a ranking is a stronger claim than a price, so it only stands while the price is
+        # fresh: past 72 hours the comparison is drawn from a number we just told the
+        # reader may be wrong, and it goes.
+        if rank and age_days(sku) < 3:
             pct_rank, pop = rank
             verdict_items.append(
                 f'<li class="v-rank"><span class="v-text">ترتيب السعر: أرخص من <bdi>{pct_rank}%</bdi> من المنتجات '
