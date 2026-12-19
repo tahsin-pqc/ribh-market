@@ -33,6 +33,8 @@ jobs:
       - name: rebuild the three home pages
         run: python3 .github/scripts/build.py
       - name: price honesty checks
+        # a batch that changes a price must also write that day's history file:
+        # docs/operations/price-batches.md
         run: python3 .github/scripts/check_prices.py
       - name: price freshness guard
         # refuses the build when the products we push have gone stale, when a date

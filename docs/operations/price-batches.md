@@ -1,0 +1,46 @@
+# Price batches
+
+**Read this before you run a price batch, not after you have broken one.** A batch is: read
+product pages, write the parsed prices into `data/*.json`, rebuild, run the checks, commit.
+
+## Rules a batch must not break
+
+1. **The price comes from the buy box, never from the top of the page.** Noon's ad-landing pages
+   print the advertised item's price above the breadcrumb, and that number belongs to a different
+   product. The tracked product's price is the one in the buy box after the `إعلان` label, beside
+   the seller line. If the buy box does not parse, the page stays unverified: an unread page is a
+   gap we can come back to, a guessed price is a lie on a live page.
+2. **One history file per day**, `data/history/YYYY-MM-DD.json`, written from the prices published
+   that day. After applying a batch:
+   `SNAPSHOT_DATE=$(date -u +%F) python3 .github/scripts/snapshot.py`
+3. **Never sync "the newest file in `data/history`".** It targets the wrong day the moment a day is
+   missing, and check rule 6 then goes green on the mistake instead of catching it.
+4. **Never delete a day's file to make a check pass.**
+5. **A day with no batch stays absent.** An absent day is honest; a borrowed day is not.
+
+## Order of operations
+
+```sh
+# 1. apply the parsed prices into data/eg.json and data/ae.json
+# 2. record the day these prices belong to
+SNAPSHOT_DATE=$(date -u +%F) python3 .github/scripts/snapshot.py
+# 3. rebuild and check
+python3 .github/scripts/static.py
+python3 .github/scripts/chunks.py
+python3 .github/scripts/build.py
+python3 .github/scripts/check_prices.py
+python3 .github/scripts/guard_prices.py
+```
+
+## Why these rules exist
+
+On 19 December the daily snapshot job wrote `data/history/2026-12-19.json` at 02:20 UTC and a later
+batch deleted it. The batch after that synced "the newest file", which was the 18th, so the 18th
+carried 19 December prices for the rest of the day, and check rule 6 stayed green because it compares
+the published price with that same file. The file was rebuilt the same day. Rules 2 to 5 above remove
+the mechanism rather than the symptom.
+
+Rule 1 came from the same morning: eight prices were briefly written from the top of the page, one of
+them turning a 4,750-pound Magic Mouse into 1,149 pounds, which was the HP mouse in the ad block
+above it. Nothing wrong reached a live page, because the buy-box values were checked before the
+commit.
