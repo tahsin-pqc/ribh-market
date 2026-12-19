@@ -506,6 +506,11 @@ def fresh_label(iso):
     return ar_date(iso)
 
 
+def days_word(n):
+    """A gap between two readings, in words: one day, two days, four days."""
+    return "يوم واحد" if n == 1 else ("يومين" if n == 2 else f"{n} أيام")
+
+
 def price_population(items):
     """The prices a percentile may be computed from: only products whose price
     this site is allowed to print. A withheld price never enters the population,
@@ -790,7 +795,7 @@ def product_page(cc, p, cat_items=None, hist=None):
             pct_rank, pop = rank
             verdict_items.append(
                 f'<li class="v-rank"><span class="v-text">ترتيب السعر: أرخص من <bdi>{pct_rank}%</bdi> من المنتجات '
-                f'اللي بنتابعها في القسم (<bdi>{pop:,}</bdi> منتج)</span>'
+                f'اللي بنتابعها في القسم (<bdi>{pop:,}</bdi> منتج)، بأسعار آخر قراءة لكل واحد</span>'
                 f'<span class="rank-bar" role="img" aria-label="أرخص من {pct_rank}% من المنتجات اللي بنتابعها في القسم">'
                 f'<i style="width:{max(2, pct_rank)}%"></i></span></li>')
         if drop:
@@ -858,9 +863,25 @@ def product_page(cc, p, cat_items=None, hist=None):
                   f'<a href="{cat_url}">شوف القسم {icon("arrow")}</a></div>'
                   f'<div class="grid">{peer_cards(variants)}</div></section>')
     if cheaper:
+        # the cards carry their own dates, but a row of prices with different ages still
+        # invites a conclusion the page has not earned: say the ages differ, and by how
+        # much at the worst, in the comparison's own line
+        aged = [(age_days(s), s) for s in [sku] + [pid(x[3]) for x in cheaper] if VERIFIED.get(s)]
+        old_age, old_sku = max(aged) if aged else (0, sku)
+        new_age, new_sku = min(aged) if aged else (0, sku)
+        if len(aged) < 2:
+            age_note = ''
+        elif old_age == new_age:
+            age_note = (f'<p class="sec-note">كل الأسعار هنا من قراءة واحدة، '
+                        f'{fresh_label(VERIFIED.get(sku))}.</p>')
+        else:
+            age_note = (f'<p class="sec-note">الأسعار هنا مش كلها من نفس اليوم: أقدمها '
+                        f'{fresh_label(VERIFIED.get(old_sku))} وأحدثها {fresh_label(VERIFIED.get(new_sku))}. '
+                        f'المقارنة بسعر آخر قراءة لكل منتج، وبين أقدمهم وأحدثهم '
+                        f'{days_word(old_age - new_age)} فرق.</p>')
         peers += (f'<section class="related peers cheaper"><div class="sec-head"><h2>أرخص منه في نفس القسم</h2>'
                   f'<a href="{cat_url}">شوف القسم {icon("arrow")}</a></div>'
-                  f'<div class="grid">{peer_cards(cheaper)}</div></section>')
+                  f'{age_note}<div class="grid">{peer_cards(cheaper)}</div></section>')
     if brand_peers:
         peers += (f'<section class="related peers"><div class="sec-head"><h2>من نفس الماركة</h2>'
                   f'<a href="{cat_url}">شوف القسم {icon("arrow")}</a></div>'

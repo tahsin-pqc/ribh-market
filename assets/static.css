@@ -178,6 +178,9 @@
 .band-sec{margin:18px 0}
 .band-sec h2{font-size:clamp(19px,2.6vw,24px);margin:0 0 6px}
 .peers.cheaper .sec-head h2{color:#12563c}
+/* a line under a section heading that says what a comparison is made of */
+.sec-note{margin:5px 0 10px;color:var(--muted);font-size:12.5px;line-height:1.7}
+.peers.cheaper .sec-note{color:#12563c}
 
 /* ---- one share button with a small menu ---- */
 .share-wrap{position:relative;display:inline-block}
