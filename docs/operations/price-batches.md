@@ -44,6 +44,19 @@ python3 .github/scripts/check_prices.py
 python3 .github/scripts/guard_prices.py
 ```
 
+## When a rule changes
+
+A new rule applies from the moment it exists. Past data is not rewritten to match it. If an earlier
+decision would have gone differently under the new rule, the fix is a fresh reading, not a
+retroactive edit: read the page again and let the new reading move the price and its date forward.
+
+On 19 December the two-reading rule arrived after five listings had already been cleared on a single
+reading. Restoring their old prices would have moved their verification dates backwards, and the
+freshness guard refused the build, correctly. They stayed as read, and the next batch re-reads them:
+a buy box brings the price back with that day's date, and no buy box confirms the clear on two
+readings. That is also what keeps the price history worth trusting, since a history that gets edited
+whenever a rule changes cannot tell anyone what was true on a given day.
+
 ## Why these rules exist
 
 On 19 December the daily snapshot job wrote `data/history/2026-12-19.json` at 02:20 UTC and a later
