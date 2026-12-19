@@ -785,8 +785,8 @@ def product_page(cc, p, cat_items=None, hist=None):
             pct_rank, pop = rank
             verdict_items.append(
                 f'<li class="v-rank"><span class="v-text">ترتيب السعر: أرخص من <bdi>{pct_rank}%</bdi> من المنتجات '
-                f'في القسم (<bdi>{pop:,}</bdi> منتج)</span>'
-                f'<span class="rank-bar" role="img" aria-label="أرخص من {pct_rank}% من منتجات القسم">'
+                f'اللي بنتابعها في القسم (<bdi>{pop:,}</bdi> منتج)</span>'
+                f'<span class="rank-bar" role="img" aria-label="أرخص من {pct_rank}% من المنتجات اللي بنتابعها في القسم">'
                 f'<i style="width:{max(2, pct_rank)}%"></i></span></li>')
         if drop:
             verdict_items.append(
