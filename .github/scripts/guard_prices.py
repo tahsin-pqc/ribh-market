@@ -173,6 +173,34 @@ def main():
         problems.append(f"nothing was verified on {today.isoformat()}; the newest date in the "
                         f"catalogue is {newest}")
 
+    # 4. a product page a shopper can reach from the pushed set must not sit past 72 hours
+    #    without a verification: that is the page a post or a video sends people to.
+    pushed = pushed_skus()
+    # a SKU can exist in both markets and each market keeps its own dates, so the newest
+    # date across markets is what decides freshness for the pushed card
+    per_market = {}
+    for cc in COUNTRIES:
+        d = load(cc) or {}
+        for sku, iso in (d.get("verified") or {}).items():
+            per_market.setdefault(sku, []).append((cc, iso))
+    stale_pages = []
+    for sku in pushed:
+        best = None
+        for cc, iso in per_market.get(sku, []):
+            try:
+                age = (today - datetime.date.fromisoformat(iso)).days
+            except ValueError:
+                continue
+            if best is None or age < best[2]:
+                best = (cc, iso, age)
+        if best and best[2] > 3:
+            stale_pages.append((sku, best[1], best[2]))
+    print(f"pushed product pages: {len(pushed)} reachable, {len(stale_pages)} past 72 hours")
+    for sku, iso, age in sorted(stale_pages, key=lambda x: -x[2])[:20]:
+        print(f"  stale page: {sku} last verified {iso} ({age} days)")
+    if stale_pages:
+        problems.append(f"{len(stale_pages)} product pages reachable from the pushed set are older than 72 hours")
+
     if problems:
         print("\nPRICE FRESHNESS GUARD REFUSED THIS BUILD:")
         for p in problems:
