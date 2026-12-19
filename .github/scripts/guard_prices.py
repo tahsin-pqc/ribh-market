@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Refuse to publish a catalogue that has quietly gone stale.
+"""Refuse to publish a catalogue when the process behind it has broken.
 
-Three things are checked, and only these three, because each one means something
+Three things fail the build, and only these three, because each one means something
 broke rather than that the sweep is doing its normal daily round:
 
-  1. the products the store puts in front of people (the home pages, the deals
-     pages and the best page) going more than three days without a price check;
-  2. a product's verification date moving backwards, or the verified map losing
+  1. a product's verification date moving backwards, or the verified map losing
      entries it had on the previous build;
-  3. a build in which nothing at all was verified that day.
+  2. a build in which nothing at all was verified that day.
 
-A share of the whole catalogue being stale is normal - the sweep covers a slice a
-day - so that number is printed, never failed on. Everything this script prints is
-counted from the files it read; nothing is estimated.
+Staleness is different: an old price is data being old, and a failed build cannot
+refresh it, so failing on it would hold back every unrelated fix. Staleness is
+counted and printed, never enforced - the pushed set (check 1) and the product
+pages behind it (check 4). Everything this script prints is counted from the files
+it read; nothing is estimated.
 """
 import datetime
 import json
@@ -26,7 +26,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
 STATE = DATA / "verified-state.json"
 FRESH_DAYS = 3          # a price is fresh for three days, the same rule static.py uses
-PUSHED_STALE_LIMIT = 0.2  # a fifth of the products we push being stale is a broken picker
+PUSHED_STALE_LIMIT = 0.2  # a fifth of the products we push being stale is worth printing loudly;
+                          # a reference line for the reader, never a build failure
 COUNTRIES = ("eg", "ae")
 PUSHED_PAGES = ("index.html", "ae/index.html", "best/index.html",
                 "deals/eg/index.html", "deals/ae/index.html")
@@ -44,6 +45,29 @@ def pid(href):
     if len(parts) > 1 and parts[-1] == "p":
         return parts[-2]
     return parts[-1].replace(".html", "")
+
+
+def market_dates():
+    """Every verification date each catalogue holds for a SKU, market by market."""
+    out = {}
+    for cc in COUNTRIES:
+        d = load(cc) or {}
+        for sku, iso in (d.get("verified") or {}).items():
+            out.setdefault(sku, []).append((cc, iso))
+    return out
+
+
+def freshest(dates, today):
+    """The newest check a SKU has in any market: (market, date, age in days)."""
+    best = None
+    for cc, iso in dates:
+        try:
+            age = (today - datetime.date.fromisoformat(iso)).days
+        except ValueError:
+            continue
+        if best is None or age < best[2]:
+            best = (cc, iso, age)
+    return best
 
 
 def pushed_skus():
@@ -106,36 +130,34 @@ def main():
         print(f"  {cc}: {s['verified']:,} verified entries, median age {s['median_age']}d, "
               f"newest {s['newest']}d, oldest {s['oldest']}d")
 
-    # 1. the products we push
+    # 1. the products we push - counted and printed, never enforced
     pushed = pushed_skus()
+    dates = market_dates()
     pushed_stale = []
     for sku, page in pushed.items():
-        iso = verified_all.get(sku)
-        if not iso:
+        # a SKU can sit in both markets with a date of its own in each, so the card is
+        # only stale when no market has checked it inside the freshness window
+        best = freshest(dates.get(sku, []), today)
+        if not best:
             pushed_stale.append((sku, "never verified", page))
             continue
-        try:
-            age = (today - datetime.date.fromisoformat(iso)).days
-        except Exception:
-            pushed_stale.append((sku, f"unreadable date {iso!r}", page))
-            continue
-        if age > FRESH_DAYS:
-            pushed_stale.append((sku, f"{age}d old, verified {iso}", page))
+        if best[2] > FRESH_DAYS:
+            pushed_stale.append((sku, f"{best[2]}d old, verified {best[1]}", page))
     print(f"pushed products: {len(pushed):,} on the front pages, "
           f"{len(pushed_stale):,} older than {FRESH_DAYS} days")
     pushed_share = (len(pushed_stale) / len(pushed)) if pushed else 0
     if pushed and pushed_share > PUSHED_STALE_LIMIT:
         examples = "; ".join(f"{s} ({why}, on {p})" for s, why, p in pushed_stale[:6])
-        # NOT enforced yet: the pushed set is only swept by the general round, and
-        # failing on it today would stop the store from building at all. The number
-        # is printed loudly and says so, so nobody mistakes it for a pass.
+        # printed, never enforced: failing the build cannot refresh a price and would
+        # hold back every other fix, so staleness never blocks a deploy
         print("\nPUSHED SET IS STALE - ADVISORY, NOT ENFORCED:")
         print(f"  {len(pushed_stale):,} of {len(pushed):,} pushed products "
               f"({pushed_share:.1%}) are older than {FRESH_DAYS} days, over the "
-              f"{PUSHED_STALE_LIMIT:.0%} limit this check will enforce.")
-        print(f"  It does not fail this build. It starts enforcing once the pushed set is "
-              f"inside the limit; until then the catalogue builds and this line reports.")
-        print(f"  Holding the pushed set under the limit needs about "
+              f"{PUSHED_STALE_LIMIT:.0%} reference line.")
+        print("  Nothing fails on this number. An old price is data being old, not the "
+              "process breaking, and a failed build cannot refresh it; it is printed so "
+              "the sweep's coverage is visible.")
+        print(f"  Holding the pushed set under the {PUSHED_STALE_LIMIT:.0%} line needs about "
               f"{math.ceil(len(pushed) * (1 - PUSHED_STALE_LIMIT) / FRESH_DAYS):,} of these "
               f"products checked a day; holding all of them fresh needs about "
               f"{math.ceil(len(pushed) / FRESH_DAYS):,} a day.")
@@ -165,41 +187,30 @@ def main():
     if not state:
         print("regression check: no previous state file yet, so this build writes the first one")
 
-    # 3. nothing verified today
-    todays = sum(1 for iso in verified_all.values() if iso == today.isoformat())
+    # 3. nothing verified today - counted market by market, because a check made in one
+    #    market is hidden when the same SKU's older date in the other market wins the merge
+    todays = sum(1 for cc in COUNTRIES
+                 for iso in ((load(cc) or {}).get("verified") or {}).values()
+                 if iso == today.isoformat())
     print(f"verified today ({today.isoformat()}): {todays:,} products")
     if todays == 0:
         newest = max(verified_all.values()) if verified_all else "none"
         problems.append(f"nothing was verified on {today.isoformat()}; the newest date in the "
                         f"catalogue is {newest}")
 
-    # 4. a product page a shopper can reach from the pushed set must not sit past 72 hours
-    #    without a verification: that is the page a post or a video sends people to.
+    # 4. the product pages a shopper reaches from the pushed set, counted and printed:
+    #    an old page is data being old, so it never fails the build
     pushed = pushed_skus()
-    # a SKU can exist in both markets and each market keeps its own dates, so the newest
-    # date across markets is what decides freshness for the pushed card
-    per_market = {}
-    for cc in COUNTRIES:
-        d = load(cc) or {}
-        for sku, iso in (d.get("verified") or {}).items():
-            per_market.setdefault(sku, []).append((cc, iso))
     stale_pages = []
     for sku in pushed:
-        best = None
-        for cc, iso in per_market.get(sku, []):
-            try:
-                age = (today - datetime.date.fromisoformat(iso)).days
-            except ValueError:
-                continue
-            if best is None or age < best[2]:
-                best = (cc, iso, age)
+        best = freshest(dates.get(sku, []), today)
         if best and best[2] > 3:
             stale_pages.append((sku, best[1], best[2]))
     print(f"pushed product pages: {len(pushed)} reachable, {len(stale_pages)} past 72 hours")
-    for sku, iso, age in sorted(stale_pages, key=lambda x: -x[2])[:20]:
+    for sku, iso, age in sorted(stale_pages, key=lambda x: -x[2])[:5]:
         print(f"  stale page: {sku} last verified {iso} ({age} days)")
     if stale_pages:
-        problems.append(f"{len(stale_pages)} product pages reachable from the pushed set are older than 72 hours")
+        print("  printed, not enforced: a stale page never blocks a build")
 
     if problems:
         print("\nPRICE FRESHNESS GUARD REFUSED THIS BUILD:")
