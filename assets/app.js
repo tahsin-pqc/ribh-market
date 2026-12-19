@@ -585,7 +585,10 @@
         best.type = 'button';
         best.id = 'best-order';
         best.className = 'chip chip-sort chip-order';
-        best.textContent = 'أفضل النتايج';
+        /* the label says what the order is, not that it is "best": the button re-sorts the
+           results by how closely they match what was typed, and that is all it knows */
+        best.textContent = 'الأقرب للي كتبته';
+        best.setAttribute('aria-label', 'رتّب النتايج حسب الأقرب للي كتبته');
         best.addEventListener('click', () => {
           grid.innerHTML = '';
           buffer = searchRows.slice();
