@@ -34,6 +34,11 @@ jobs:
         run: python3 .github/scripts/build.py
       - name: price honesty checks
         run: python3 .github/scripts/check_prices.py
+      - name: price freshness guard
+        # refuses the build when the products we push have gone stale, when a date
+        # moves backwards, or when nothing was verified that day. A stale catalogue
+        # is printed, never failed on, because the sweep covers a slice a day.
+        run: python3 .github/scripts/guard_prices.py
       - name: check the output really exists
         run: |
           set -eu
@@ -47,7 +52,7 @@ jobs:
         run: |
           git config user.name "ribh-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add -A p c deals about privacy terms contact best saved all budget top 404.html sitemap.xml sitemap-core.xml feed.xml robots.txt data/eg data/ae index.html sa ae
+          git add -A p c deals about privacy terms contact best saved all budget top 404.html sitemap.xml sitemap-core.xml feed.xml robots.txt data/eg data/ae data/verified-state.json index.html sa ae
           if git diff --quiet --cached; then echo "nothing to commit"; exit 0; fi
           git commit -m "static pages: $(date -u +%Y-%m-%dT%H:%MZ)"
           git push

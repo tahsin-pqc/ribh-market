@@ -797,11 +797,24 @@ def product_page(cc, p, cat_items=None, hist=None):
                 f'<li class="v-low"><span class="v-text">أقل سعر سجّلناه <bdi>{money(low_val)}</bdi> '
                 f'{c["cur"]} <span class="v-when">يوم {ar_day(low_day)}</span></span></li>')
         verdict = '<ul class="verdict">' + ''.join(verdict_items) + '</ul>'
-        # the verification date is what makes an old price honest, so it sits with the price
-        verify_pill = f'<p class="verified-pill">{icon("check")} آخر تحقق: {fresh_label(VERIFIED[sku])}</p>'
-        stale = tier_of(sku) == 2
-        age_note = (f'<p class="price-age">آخر سعر معروف · آخر تحقق {ar_date(VERIFIED.get(sku))}</p>'
-                    if stale else '')
+        # the verification date is what makes an old price honest, so it sits with the price.
+        # Past three days it stops being a price we stand behind: the pill turns amber, loses
+        # its tick, and says in plain words that the number may have moved.
+        # Green is only honest inside a day, the only window where "verified" is true of a
+        # merchant price. 24-72h is amber and says it may have moved; past 72h a pill of any
+        # colour is decoration, so the page uses a sentence instead.
+        age_d = age_days(sku)
+        if age_d == 0:
+            verify_pill = f'<p class="verified-pill">{icon("check")} آخر تحقق: {fresh_label(VERIFIED[sku])}</p>'
+            age_note = ''
+        elif age_d <= 2:
+            verify_pill = (f'<p class="verified-pill is-stale">آخر تحقق: {fresh_label(VERIFIED[sku])}'
+                           f' — السعر ممكن يكون اتغير عند {esc(c["merchant"])}</p>')
+            age_note = ''
+        else:
+            verify_pill = ''
+            age_note = (f'<p class="price-age is-old">السعر ده اتأكدنا منه {ar_date(VERIFIED.get(sku))}'
+                        f' — {fresh_label(VERIFIED[sku])}. ممكن يكون اتغير، والسعر الحالي على نون.</p>')
         price_html = (f'<div class="purchase-value">{age_note}<p class="priceline"><bdi>{money(price)}</bdi> '
                       f'<small>{c["cur"]}</small>{old_html}</p>{badge}</div>{verify_pill}{save_line}{verdict}')
     else:
@@ -841,11 +854,14 @@ def product_page(cc, p, cat_items=None, hist=None):
                   f'<a href="{cat_url}">شوف القسم {icon("arrow")}</a></div>'
                   f'<div class="grid">{peer_cards(brand_peers)}</div></section>')
     hit_js = f'<script src="{rp}assets/hit.js" defer></script>'
+    # one label for every surface that sends the reader to the merchant: once a price is
+    # more than three days old, the honest promise is the live price, not this number
+    buy_label = "شوف السعر الحالي على نون" if age_days(sku) >= 3 else "شوف المنتج على نون"
     hist_html = history_block(cc, sku, (hist or {}).get(sku)) if has_price else ''
     bar_price = (f'<bdi>{money(price)}</bdi> <small>{c["cur"]}</small>' if has_price
                  else f'<span class="bar-store">السعر عند المتجر</span>')
     bar = (f'<div class="buybar"><div class="buybar-in"><span class="buybar-price">{bar_price}</span>'
-           f'<a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={sku}&amp;cc={cc}">شوف المنتج على نون {icon("external")}</a></div></div>')
+           f'<a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={sku}&amp;cc={cc}">{buy_label} {icon("external")}</a></div></div>')
     out += f'''<div class="wrap product-shell" data-product data-sku="{esc(sku)}" data-cc="{cc}" data-cat="{esc(cat)}" data-price="{price if has_price else ''}" data-old="{old if has_disc else ''}">
 <p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> <span aria-hidden="true">‹</span> <a href="{cat_url}">{esc(cat)}</a> <span aria-hidden="true">‹</span> <span>تفاصيل المنتج</span></p>
 <article class="product-main">
@@ -854,7 +870,7 @@ def product_page(cc, p, cat_items=None, hist=None):
   <div class="purchase">
     <p class="eyebrow">عند {esc(c['merchant'])}</p>
     {price_html}
-    <a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={sku}&amp;cc={cc}">شوف المنتج على نون {icon('external')}</a>
+    <a class="buy" href="{esc(outbound(href, merchant, cc))}" target="_blank" rel="nofollow sponsored noopener" data-hit="{rp}api/hit?id={sku}&amp;cc={cc}">{buy_label} {icon('external')}</a>
     <p class="aff">إحنا دليل، مش متجر: بنقرا سعر نون كل يوم، والشراء والدفع والشحن عند نون. بعض اللينكات أفلييت والسعر ما بيتغيرش عليك.</p>
   </div>
   <div class="product-details">
