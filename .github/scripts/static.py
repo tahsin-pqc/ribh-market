@@ -1103,9 +1103,13 @@ def deals_page(cc, prods, n_top=48, best=False):
     top = top[:n_top]
     label = 'أفضل العروض' if best else 'أكبر الخصومات'
     by = 'بقيمة التوفير' if best else 'بنسبة الخصم'
-    title = f"{label} في {c['name']} | رِبح"
-    desc = (f"خصومات اتأكدنا منها عند {c['merchant']} في آخر ٣ أيام. العروض اللي سعرها نزل عندنا "
-            f"من آخر قراءة بتيجي الأول، وبعدها مرتّبة {by}.")
+    # a national superlative needs a national population, and we do not have one: the
+    # ranking runs over the products we track in this market, so the title and the line
+    # under it say that instead of implying Noon's whole catalogue
+    held = len(prods)
+    title = f"{label} اللي بنتابعها في {c['name']} | رِبح"
+    desc = (f"خصومات اتأكدنا منها عند {c['merchant']} في آخر ٣ أيام، بين {held:,} منتج بنتابعهم. "
+            f"العروض اللي سعرها نزل عندنا من آخر قراءة بتيجي الأول، وبعدها مرتّبة {by}.")
     alt = '' if best else '\n'.join(
         f'<link rel="alternate" hreflang="{lang}" href="{BASE}/deals/{key}/">'
         for lang, key in (("ar-EG", "eg"), ("ar-AE", "ae"), ("x-default", "eg")))
@@ -1114,7 +1118,7 @@ def deals_page(cc, prods, n_top=48, best=False):
              f'<div class="empty"><h2>مفيش خصومات اتأكدنا منها دلوقتي</h2><p>الصفحة دي بتعرض بس الخصومات اللي اتأكدنا منها في آخر ٣ أيام.</p><a href="{rp}{c["path"]}">اتفرّج على كل المنتجات {icon("arrow")}</a></div>')
     out += f'''<div class="wrap browse-shell">
 <p class="crumb"><a href="{rp}{c['path']}">سوق {c['name']}</a> <span aria-hidden="true">‹</span> {label}</p>
-<div class="page-heading"><div class="ph-main"><p class="eyebrow">عروض {esc(c['merchant'])}</p><h1>{label}</h1></div><p class="heading-meta">خصومات اتأكدنا منها في آخر ٣ أيام. اللي سعره نزل عندنا من آخر قراءة بيجي الأول، وبعدها مرتّبة {by}. السعر النهائي عند المتجر.</p></div>
+<div class="page-heading"><div class="ph-main"><p class="eyebrow">عروض {esc(c['merchant'])}</p><h1>{label}</h1></div><p class="heading-meta">بين <bdi>{held:,}</bdi> منتج بنتابعهم عند {esc(c['merchant'])}. خصومات اتأكدنا منها في آخر ٣ أيام، واللي سعره نزل عندنا من آخر قراءة بيجي الأول، وبعدها مرتّبة {by}. السعر النهائي عند المتجر.</p></div>
 <div class="catalog-tools"><p><bdi>{len(top):,}</bdi> عرض ظاهر</p></div>
 {cards}
 </div>'''
