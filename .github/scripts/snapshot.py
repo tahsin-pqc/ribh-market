@@ -21,6 +21,14 @@ def pid(href):
 
 def main():
     day = os.environ.get("SNAPSHOT_DATE") or datetime.datetime.utcnow().strftime("%Y-%m-%d")
+    # a day's file is written on that day and never after it. Rewriting a past day
+    # would let a deploy change what a reader was told yesterday, and every claim on
+    # the site rests on those dates being real.
+    today = datetime.datetime.utcnow().strftime("%Y-%m-%d")
+    if day != today and os.environ.get("SNAPSHOT_ALLOW_PAST") != "1":
+        print(f"refusing to write {day}: today is {today}. A past day is closed; "
+              f"set SNAPSHOT_ALLOW_PAST=1 only for a deliberate repair.")
+        return 1
     out = {"date": day}
     counts = {}
     for cc in ("eg", "ae"):
@@ -42,4 +50,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    sys.exit(main())

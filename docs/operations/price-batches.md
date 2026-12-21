@@ -30,6 +30,11 @@ product pages, write the parsed prices into `data/*.json`, rebuild, run the chec
    a few hours costs a reader a moment of confusion, and wrongly clearing a live price costs a sale.
    When the two readings disagree, the conservative reading wins: keep the price.
 
+7. **A past day is closed.** `snapshot.py` refuses to write a file whose date is not today unless
+   `SNAPSHOT_ALLOW_PAST=1` is set for a deliberate repair. Rewriting yesterday would let a deploy
+   change what a reader was told yesterday, and every claim on the site rests on those dates being
+   real. Within today the file is rewritten as each batch lands, because today is not closed yet.
+
 ## Order of operations
 
 ```sh
