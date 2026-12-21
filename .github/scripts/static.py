@@ -739,12 +739,8 @@ def history_block(cc, sku, series):
             later = (f'ومن {ar_day(first_real)} لـ {ar_day(last_day)} كل يوم قراءة أخدناها من '
                      f'{esc(c["merchant"])} في اليوم المكتوب جنبه')
         hist_note = f'السجل هنا فيه {span_txt}. {earlier}، و{later}.'
-    en_note = ('' if not n_pub else
-               '<p class="phist-en" lang="en" dir="ltr">Up to 20 December 2026 these rows are the '
-               'prices we published on that day, not readings taken on it. From 21 December every row '
-               'is a reading taken on the date shown beside it.</p>')
     head_html = (f'<div class="phist-head"><h2 id="phist-h">سجل السعر</h2>'
-                 f'<p>{hist_note}</p>{en_note}</div>')
+                 f'<p>{hist_note}</p></div>')
     changes, n_reads = stability(series)
     if n_reads >= 3:
         unit = reads_word(n_reads) if not n_pub else days_word_hist(n_reads)
