@@ -14,10 +14,11 @@ Rules, learned from real defects:
  7. A brand shown on a page must be a brand the merchant's own title names, as a
     whole word or a known model-family alias. A Vivobook is an ASUS, not a Vivo.
 """
-import json, pathlib, re, sys
+import datetime, json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
+BUILD_TODAY = datetime.date.today().isoformat()
 
 
 def pid(href):
@@ -114,6 +115,34 @@ def main():
             glued = any(t.startswith(brand) and t[len(brand):].isdigit() for t in toks)
             if brand not in toks and not aliased and not glued:
                 problems.append(f"{cc}:{pid(p[3])} shows brand {brand} that its title does not name")
+
+    # rule 8: a history row is never newer than the product's own check date, and a
+    # product read today always has today's row. The two fields are written by
+    # different steps (the read stamps the check date, the snapshot writes the row),
+    # and a page that states two different dates for one product teaches a reader to
+    # trust neither.
+    snaps = sorted((DATA / "history").glob("*.json")) if (DATA / "history").exists() else []
+    if snaps:
+        latest = json.loads(snaps[-1].read_text("utf-8"))
+        for cc in ("eg", "ae"):
+            f = DATA / f"{cc}.json"
+            if not f.exists():
+                continue
+            doc = json.loads(f.read_text("utf-8"))
+            ver = doc.get("verified") or {}
+            today_rows = latest.get(cc) or {}
+            for sku, iso in ver.items():
+                if iso > snaps[-1].stem:
+                    continue
+            for sku in today_rows:
+                iso = ver.get(sku)
+                if iso and iso < snaps[-1].stem:
+                    problems.append(f"{cc}:{sku} has a {snaps[-1].stem} history row but its last check is {iso}")
+            if snaps[-1].stem == BUILD_TODAY:
+                for p in doc["products"]:
+                    sku = pid(p[3])
+                    if ver.get(sku) == BUILD_TODAY and sku not in today_rows:
+                        problems.append(f"{cc}:{sku} was read today but has no {BUILD_TODAY} history row")
 
     if problems:
         print("price checks failed:")

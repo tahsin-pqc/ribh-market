@@ -27,8 +27,13 @@ def main():
         f = DATA / f"{cc}.json"
         if not f.exists():
             continue
-        prods = json.loads(f.read_text("utf-8"))["products"]
-        out[cc] = {pid(p[3]): [p[1], p[2]] for p in prods}
+        doc = json.loads(f.read_text("utf-8"))
+        verified = doc.get("verified") or {}
+        # only products actually read today: a snapshot of the whole catalogue would
+        # date a reading for products nobody opened, and the product page would then
+        # show a history date newer than the date it says it last checked
+        out[cc] = {pid(p[3]): [p[1], p[2]] for p in doc["products"]
+                   if verified.get(pid(p[3])) == day}
         counts[cc] = len(out[cc])
     dest = DATA / "history" / f"{day}.json"
     dest.parent.mkdir(parents=True, exist_ok=True)

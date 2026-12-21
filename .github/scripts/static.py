@@ -647,6 +647,11 @@ FOOT = """</main>
 FOOT = FOOT.replace("{updated}", ar_date(BUILD_DAY.isoformat()))
 
 
+def days_word_hist(n):
+    """How many days the record holds, in words, without calling each one a reading."""
+    return "يوم واحد" if n == 1 else ("يومين" if n == 2 else f"{n} أيام")
+
+
 def reads_word(n):
     """How many readings we hold, in words: a count of two is قراءتين, not 2 قراءات."""
     return 'قراءتين' if n == 2 else f'{n} قراءات'
@@ -691,13 +696,13 @@ def history_block(cc, sku, series):
                  f'stroke-linecap="round" stroke-linejoin="round"/>'
                  f'<g fill="#175941" opacity=".45">{dots}</g>'
                  f'<circle cx="{last_x:.1f}" cy="{last_y:.1f}" r="4" fill="#175941"/></svg>')
-    readings = ('<details class="readings"><summary>آخر القراءات</summary><table><thead><tr><th>اليوم</th>'
+    readings = ('<details class="readings"><summary>آخر الأيام</summary><table><thead><tr><th>اليوم</th>'
                 '<th>السعر</th></tr></thead><tbody>'
                 + ''.join(f'<tr><td>{ar_day(d)}</td><td><bdi>{money(pr)}</bdi> {c["cur"]}</td></tr>'
                           for d, pr in reversed(pts[-5:]))
                 + '</tbody></table></details>')
     head_html = (f'<div class="phist-head"><h2 id="phist-h">سجل السعر</h2>'
-                 f'<p>بنسجّل سعر المنتج من {esc(c["merchant"])} في كل قراءة. السجل هنا فيه {reads_word(len(pts))} من {ar_day(first_day)} لـ {ar_day(last_day)}، وكل رقم منها سعر نشرناه في اليوم المكتوب جنبه.</p></div>')
+                 f'<p>بنسجّل سعر المنتج من {esc(c["merchant"])} في كل قراءة. السجل هنا فيه {days_word_hist(len(pts))} من {ar_day(first_day)} لـ {ar_day(last_day)}، وكل رقم منها سعر نشرناه في اليوم المكتوب جنبه.</p></div>')
     changes, n_reads = stability(series)
     if n_reads >= 3:
         stab = (f'<p class="phist-stab">السعر اتغير <bdi>{changes}</bdi> مرة في آخر {n_reads} قراءات.</p>'
@@ -716,7 +721,7 @@ def history_block(cc, sku, series):
   <dl class="phist-facts">
     <div><dt>أقل سعر</dt><dd><bdi>{money(lo)}</bdi> <small>{c["cur"]}</small><span>{ar_day(lo_days[0])}</span></dd></div>
     <div><dt>أعلى سعر</dt><dd><bdi>{money(hi)}</bdi> <small>{c["cur"]}</small></dd></div>
-    <div><dt>آخر قراءة</dt><dd><bdi>{money(last_price)}</bdi> <small>{c["cur"]}</small><span>{ar_day(last_day)}</span></dd></div>
+    <div><dt>آخر يوم في السجل</dt><dd><bdi>{money(last_price)}</bdi> <small>{c["cur"]}</small><span>{ar_day(last_day)}</span></dd></div>
   </dl>
   <p class="phist-change">{change}</p>'''
     return f'''<section class="phist" aria-labelledby="phist-h">
@@ -1215,7 +1220,14 @@ def best_page(cc, prods, n_top=100):
 
 
 def price_history(cc):
-    """sku -> [(day, price, old price)] in day order, from our own daily snapshots."""
+    """sku -> [(day, price, old price)] in day order, from our own daily readings.
+
+    A day only counts as a reading of this product when the product was actually
+    read that day. The snapshot files written before 21 December recorded the whole
+    catalogue every day, which dated a "reading" for products nobody had opened, so
+    any point later than the product's own verification date is dropped here. The
+    page can then never state a reading date newer than the date it last checked.
+    """
     out = {}
     folder = DATA / "history"
     for f in sorted(folder.glob("*.json")) if folder.exists() else []:
@@ -1225,6 +1237,9 @@ def price_history(cc):
             continue
         for sku, v in snap.items():
             if isinstance(v, list) and v and v[0]:
+                last_read = VERIFIED.get(sku)
+                if last_read and f.stem > last_read:
+                    continue
                 out.setdefault(sku, []).append((f.stem, float(v[0]), float(v[1] or 0)))
     return out
 
