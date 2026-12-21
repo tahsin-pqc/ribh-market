@@ -693,11 +693,11 @@ def history_block(cc, sku, series):
     last_day, last_price = pts[-1]
     delta = last_price - first_price
     if delta < 0:
-        change = f'نزل <bdi>{money(-delta)}</bdi> {c["cur"]} عن {ar_day(first_day)}'
+        change = f'نزل <bdi>{money(-delta)}</bdi> {c["cur"]} عن {about_phrase(first_day)}'
     elif delta > 0:
-        change = f'زاد <bdi>{money(delta)}</bdi> {c["cur"]} عن {ar_day(first_day)}'
+        change = f'زاد <bdi>{money(delta)}</bdi> {c["cur"]} عن {about_phrase(first_day)}'
     else:
-        change = f'مستقر من {ar_day(first_day)}'
+        change = f'مستقر من {about_phrase(first_day)}'
     lo_days = [d for d, p in pts if p == lo]
     chart = ''
     if len(pts) >= 3:
