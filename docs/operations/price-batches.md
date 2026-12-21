@@ -35,6 +35,15 @@ product pages, write the parsed prices into `data/*.json`, rebuild, run the chec
    change what a reader was told yesterday, and every claim on the site rests on those dates being
    real. Within today the file is rewritten as each batch lands, because today is not closed yet.
 
+8. **A day before 21 December 2026 is a published price, not a reading.** The files written on 16
+   to 20 December recorded the whole catalogue every day, so their dates say when a price was
+   published, not when that product was read. The pages must say so instead of calling those rows
+   readings: `static.py` holds `REAL_READINGS_FROM = "2026-12-21"`, labels every earlier row
+   «سعر منشور» in the history table, and states the difference in the history caption. Those files
+   are never deleted and never rewritten, because what was actually read on those days cannot be
+   reconstructed and a cleaner-looking history would be the same lie as the stamp. From 21 December
+   the file only ever holds readings, which rule 7 enforces.
+
 ## Order of operations
 
 ```sh

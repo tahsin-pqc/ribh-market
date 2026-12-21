@@ -647,6 +647,23 @@ FOOT = """</main>
 FOOT = FOOT.replace("{updated}", ar_date(BUILD_DAY.isoformat()))
 
 
+# The first day a history row is a reading we actually took. Files written before
+# this date were whole-catalogue snapshots of the prices we were publishing, so a
+# row's date there is a publication date, not a reading date. The page has to say
+# which is which instead of calling both a قراءة.
+REAL_READINGS_FROM = "2026-12-21"
+
+
+def is_reading(day):
+    """True when a history row for this day is a reading we took on that day."""
+    return day >= REAL_READINGS_FROM
+
+
+def about_phrase(day):
+    """Name a past day in a comparison by what it actually is."""
+    return f'قراءة {ar_day(day)}' if is_reading(day) else f'السعر المنشور في {ar_day(day)}'
+
+
 def days_word_hist(n):
     """How many days the record holds, in words, without calling each one a reading."""
     return "يوم واحد" if n == 1 else ("يومين" if n == 2 else f"{n} أيام")
@@ -670,6 +687,8 @@ def history_block(cc, sku, series):
         return ''
     lo = min(p for _, p in pts)
     hi = max(p for _, p in pts)
+    n_real = sum(1 for d, _ in pts if is_reading(d))
+    n_pub = len(pts) - n_real
     first_day, first_price = pts[0]
     last_day, last_price = pts[-1]
     delta = last_price - first_price
@@ -691,23 +710,47 @@ def history_block(cc, sku, series):
         dots = ''.join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="2.4"/>' for x, y in coords[:-1])
         last_x, last_y = coords[-1]
         chart = (f'<svg class="spark" viewBox="0 0 {w} {h}" role="img" '
-                 f'aria-label="سعر المنتج في {n} قراءات من {ar_day(first_day)} لـ {ar_day(last_day)}">'
+                 f'aria-label="سعر المنتج في {n} {"قراءات" if not n_pub else "أيام"} من {ar_day(first_day)} لـ {ar_day(last_day)}">'
                  f'<polyline points="{line}" fill="none" stroke="#175941" stroke-width="2" '
                  f'stroke-linecap="round" stroke-linejoin="round"/>'
                  f'<g fill="#175941" opacity=".45">{dots}</g>'
                  f'<circle cx="{last_x:.1f}" cy="{last_y:.1f}" r="4" fill="#175941"/></svg>')
     readings = ('<details class="readings"><summary>آخر الأيام</summary><table><thead><tr><th>اليوم</th>'
-                '<th>السعر</th></tr></thead><tbody>'
-                + ''.join(f'<tr><td>{ar_day(d)}</td><td><bdi>{money(pr)}</bdi> {c["cur"]}</td></tr>'
+                '<th>السعر</th><th>النوع</th></tr></thead><tbody>'
+                + ''.join(f'<tr><td>{ar_day(d)}</td><td><bdi>{money(pr)}</bdi> {c["cur"]}</td>'
+                          f'<td>{"قراءة" if is_reading(d) else "سعر منشور"}</td></tr>'
                           for d, pr in reversed(pts[-5:]))
                 + '</tbody></table></details>')
+    span_txt = f'{days_word_hist(len(pts))} من {ar_day(first_day)} لـ {ar_day(last_day)}'
+    if n_pub == 0:
+        hist_note = (f'السجل هنا فيه {span_txt}، وكل يوم منها قراءة أخدناها من '
+                     f'{esc(c["merchant"])} في اليوم المكتوب جنبه.')
+    elif n_real == 0:
+        hist_note = (f'السجل هنا فيه {span_txt}، وكلها قبل {ar_day(REAL_READINGS_FROM)}: '
+                     f'كل رقم فيها هو السعر اللي كنا بننشره في اليوم المكتوب جنبه، مش قراءة أخدناها فيه.')
+    else:
+        first_real = next(d for d, _ in pts if is_reading(d))
+        earlier = (f'الأيام اللي قبل {ar_day(first_real)} هي السعر اللي كنا بننشره في اليوم المكتوب '
+                   f'جنبها، مش قراءات أخدناها فيه')
+        if n_real == 1:
+            later = (f'{ar_day(last_day)} هي القراءة الوحيدة اللي أخدناها من '
+                     f'{esc(c["merchant"])} في اليوم المكتوب جنبها')
+        else:
+            later = (f'ومن {ar_day(first_real)} لـ {ar_day(last_day)} كل يوم قراءة أخدناها من '
+                     f'{esc(c["merchant"])} في اليوم المكتوب جنبه')
+        hist_note = f'السجل هنا فيه {span_txt}. {earlier}، و{later}.'
+    en_note = ('' if not n_pub else
+               '<p class="phist-en" lang="en" dir="ltr">Up to 20 December 2026 these rows are the '
+               'prices we published on that day, not readings taken on it. From 21 December every row '
+               'is a reading taken on the date shown beside it.</p>')
     head_html = (f'<div class="phist-head"><h2 id="phist-h">سجل السعر</h2>'
-                 f'<p>بنسجّل سعر المنتج من {esc(c["merchant"])} في كل قراءة. السجل هنا فيه {days_word_hist(len(pts))} من {ar_day(first_day)} لـ {ar_day(last_day)}، وكل رقم منها سعر نشرناه في اليوم المكتوب جنبه.</p></div>')
+                 f'<p>{hist_note}</p>{en_note}</div>')
     changes, n_reads = stability(series)
     if n_reads >= 3:
-        stab = (f'<p class="phist-stab">السعر اتغير <bdi>{changes}</bdi> مرة في آخر {n_reads} قراءات.</p>'
+        unit = reads_word(n_reads) if not n_pub else days_word_hist(n_reads)
+        stab = (f'<p class="phist-stab">السعر اتغير <bdi>{changes}</bdi> مرة في آخر {unit}.</p>'
                 if changes else
-                f'<p class="phist-stab">السعر زي ما هو في آخر {n_reads} قراءات.</p>')
+                f'<p class="phist-stab">السعر زي ما هو في آخر {unit}.</p>')
     else:
         stab = ''
     if lo == hi:
@@ -715,7 +758,8 @@ def history_block(cc, sku, series):
         # same thing: one sentence, and the readings stay behind the fold-out
         return (f'<section class="phist is-flat">'
                 f'<p class="phist-flat">السعر زي ما هو على <bdi>{money(lo)}</bdi> {c["cur"]} '
-                f'من {ar_day(first_day)} لـ {ar_day(last_day)} ({n_reads} قراءات).</p>'
+                f'من {ar_day(first_day)} لـ {ar_day(last_day)} '
+                f'({reads_word(n_reads) if not n_pub else days_word_hist(n_reads)}).</p>'
                 f'{readings}</section>')
     body = f'''{chart}
   <dl class="phist-facts">
@@ -806,14 +850,16 @@ def product_page(cc, p, cat_items=None, hist=None):
         if drop:
             verdict_items.append(
                 f'<li class="v-drop">{icon("down")} نزل <bdi>{money(drop[0])}</bdi> {c["cur"]} '
-                f'عن قراءة {ar_day(drop[1])}</li>')
+                f'عن {about_phrase(drop[1])}</li>')
         if low_val is not None and low_val == price and len(low_pts) >= 2:
             # the current price IS the lowest we ever read: say that once, without
             # printing the same number twice in a row. One reading is not a record, so
             # a single point never gets called a low.
             verdict_items.append(
                 f'<li class="v-low"><span class="v-text">ده أقل سعر في سجلنا للمنتج ده '
-                f'<span class="v-when">({reads_word(len(low_pts))} من {ar_day(low_pts[0][0])})</span></span></li>')
+                f'<span class="v-when">'
+                f'({reads_word(len(low_pts)) if all(is_reading(d) for d, _ in low_pts) else days_word_hist(len(low_pts))}'
+                f' من {ar_day(low_pts[0][0])})</span></span></li>')
         elif low_val is not None and len(low_pts) >= 2:
             verdict_items.append(
                 f'<li class="v-low"><span class="v-text">أقل سعر في سجلنا <bdi>{money(low_val)}</bdi> '
