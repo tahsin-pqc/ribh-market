@@ -44,6 +44,18 @@ product pages, write the parsed prices into `data/*.json`, rebuild, run the chec
    reconstructed and a cleaner-looking history would be the same lie as the stamp. From 21 December
    the file only ever holds readings, which rule 7 enforces.
 
+9. **The daily job records the catalogue, the fires record the readings.** `state.py` writes
+   `data/state/YYYY-MM-DD.json`: every product the site publishes, the price it showed, and the day
+   that price was last read. `snapshot.py` writes `data/history/YYYY-MM-DD.json`: only the products
+   read that day. The two counts are not comparable and must never be read as one. The history file
+   held 8,808 Egypt rows on 20 December because it was a stamp; on 22 December it holds a handful
+   because a handful were read. Nothing collapsed: the stamp stopped.
+10. **A short file fails loudly.** `state.py` refuses to write a state file under 90% of the previous
+   day's count, and `snapshot.py` refuses a history file with no readings or under half of the last
+   reading day, exiting non-zero without writing. A mid-day batch says `SNAPSHOT_PARTIAL=1` because
+   it is partial by design; the nightly job never does. A file that looks valid is worse than a
+   failed run.
+
 ## Order of operations
 
 ```sh

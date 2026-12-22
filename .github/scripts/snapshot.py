@@ -43,10 +43,34 @@ def main():
         out[cc] = {pid(p[3]): [p[1], p[2]] for p in doc["products"]
                    if verified.get(pid(p[3])) == day}
         counts[cc] = len(out[cc])
+    # a short file must fail loudly. Half of the previous reading day is the floor:
+    # below that the run was cut short, and a file that looks valid would let every
+    # later comparison be drawn against a fragment. A mid-day batch is partial by
+    # design, so it says so with SNAPSHOT_PARTIAL=1 instead of pretending to be the day.
+    total = sum(counts.values())
+    prev, prev_count = None, 0
+    for f in sorted((DATA / "history").glob("*.json"), reverse=True):
+        if f.stem < day:
+            prev = f
+            try:
+                prev_count = sum(len(v) for v in json.loads(f.read_text("utf-8")).values()
+                                 if isinstance(v, dict))
+            except Exception:
+                prev_count = 0
+            break
+    if os.environ.get("SNAPSHOT_PARTIAL") != "1":
+        if total == 0:
+            print(f"FAILED: {day} would hold no readings at all. Nothing was written.")
+            return 1
+        if prev and prev_count and total < prev_count * 0.5:
+            print(f"FAILED: {day} holds {total} readings against {prev_count} on {prev.stem}. "
+                  f"Under half is a run cut short, not a quiet day. Nothing was written; "
+                  f"set SNAPSHOT_PARTIAL=1 only for a mid-day batch.")
+            return 1
     dest = DATA / "history" / f"{day}.json"
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), "utf-8")
-    print(day, counts, "->", dest.relative_to(ROOT))
+    print(day, counts, ("(partial)" if os.environ.get("SNAPSHOT_PARTIAL") == "1" else ""), "->", dest.relative_to(ROOT))
 
 
 if __name__ == "__main__":
