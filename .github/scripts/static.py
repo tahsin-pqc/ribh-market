@@ -275,12 +275,13 @@ def tier_of(sku):
     return 3
 
 
-# A price nobody has checked in a fortnight is not a price, it is a guess with a
-# currency symbol on it. Past this many days the page stops printing a number and
-# sends the reader to the store instead, which is the same state a product with no
-# readable buy box already uses. The threshold is for display only; the three-day
-# line that governs promotion lives in the queue rules.
-PRICE_MAX_AGE_DAYS = 14
+# Past this many days the page stops printing a number and sends the reader to the
+# store instead, which is the same state a product with no readable buy box already
+# uses. Thirty, not fourteen: a price with its check date printed beside it is a
+# dated observation, and hiding 89% of the shop in one morning would read as a shop
+# that does not know its own prices. The three-day line that governs promotion is a
+# different question and lives in the queue rules.
+PRICE_MAX_AGE_DAYS = 30
 
 
 def shows_price(sku):
