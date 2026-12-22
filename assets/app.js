@@ -4,6 +4,53 @@
 (() => {
   'use strict';
 
+  /* A static page bakes the day it was built into a freshness word like «امبارح».
+     The label has to be true on the day the visitor reads it, not the day the build
+     ran, so every freshness word carries the product's own check date and is rewritten
+     here against the visitor's today. The date is never inferred from the word. */
+  const DAY_MS = 86400000;
+  const dayDiff = iso => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!m) return null;
+    const read = new Date(+m[1], +m[2] - 1, +m[3]);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return Math.round((today - read) / DAY_MS);
+  };
+  const relWord = days =>
+    days <= 0 ? 'النهاردة' : days === 1 ? 'امبارح' : days === 2 ? 'قبل يومين' :
+    days <= 10 ? `قبل ${days} أيام` : null;
+
+  const refreshFreshness = () => {
+    document.querySelectorAll('.rel[data-verified]').forEach(el => {
+      const days = dayDiff(el.dataset.verified);
+      if (days === null) return;
+      const word = relWord(days);
+      if (word) el.textContent = word;
+    });
+    document.querySelectorAll('.verified-pill[data-verified]').forEach(el => {
+      const days = dayDiff(el.dataset.verified);
+      if (days === null || days < 1) return;
+      const merchant = el.dataset.merchant || '';
+      if (days > 2) {
+        // past 72h a chip of any colour is decoration: say it in a sentence instead
+        const p = document.createElement('p');
+        p.className = 'price-age is-old';
+        p.textContent = `السعر ده اتأكدنا منه ${el.dataset.date || ''} — ${relWord(days) || el.dataset.date || ''}.`
+          + ' ممكن يكون اتغير، والسعر الحالي على نون.';
+        el.replaceWith(p);
+        return;
+      }
+      el.classList.add('is-stale');
+      if (!el.dataset.noted) {
+        const note = document.createElement('span');
+        note.textContent = ` — السعر ممكن يكون اتغير عند ${merchant}`;
+        el.appendChild(note);
+        el.dataset.noted = '1';
+      }
+    });
+  };
+
   const HEART = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.35-7-9.5A3.9 3.9 0 0 1 12 7.6 3.9 3.9 0 0 1 19 10.5c0 5.15-7 9.5-7 9.5Z"/></svg>';
   const SAVED_KEY = 'ribh:saved:v1';
   const SEEN_KEY = 'ribh:seen:v1';
@@ -1074,4 +1121,6 @@
   initRecent();
   initReturning();
   paintBadge();
+  refreshFreshness();
+
 })();

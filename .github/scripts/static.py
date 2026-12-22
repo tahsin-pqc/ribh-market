@@ -506,6 +506,17 @@ def fresh_label(iso):
     return ar_date(iso)
 
 
+def rel_span(iso):
+    """The freshness word, in a span the browser can recompute.
+
+    A static page bakes the day it was built into a word like «امبارح», so the
+    label went on claiming yesterday for as long as nothing rebuilt the page. The
+    span carries the reading's own date and app.js rewrites the word against the
+    visitor's today. The date is never inferred: it is the product's own check date.
+    """
+    return f'<span class="rel" data-verified="{esc(iso or "")}">{fresh_label(iso)}</span>'
+
+
 def days_word(n):
     """A gap between two readings, in words: one day, two days, four days."""
     return "يوم واحد" if n == 1 else ("يومين" if n == 2 else f"{n} أيام")
@@ -586,7 +597,7 @@ def _card_html(p, cc, rp):
         sub = 'المتجر بيقول مش متوفر دلوقتي'
     elif has_price:
         value = f'<span class="price"><bdi>{money(p[1])}</bdi> <small>{c["cur"]}</small></span>{old}{save_chip}'
-        sub = 'آخر تحقق: ' + fresh_label(VERIFIED[sku])
+        sub = 'آخر تحقق: ' + rel_span(VERIFIED[sku])
     else:
         value = '<span class="price price-store">السعر عند المتجر</span>'
         sub = 'شوف السعر الحالي عند نون'
@@ -868,17 +879,24 @@ def product_page(cc, p, cat_items=None, hist=None):
         # merchant price. 24-72h is amber and says it may have moved; past 72h a pill of any
         # colour is decoration, so the page uses a sentence instead.
         age_d = age_days(sku)
+        # the pill carries its own date and the merchant name so app.js can re-age it
+        # against the visitor's today: a green pill on a price read five days ago is a
+        # false claim of freshness, and a static page cannot notice the day turning.
+        pill_attrs = (f'data-verified="{esc(VERIFIED.get(sku) or "")}" '
+                      f'data-date="{esc(ar_date(VERIFIED.get(sku)))}" '
+                      f'data-merchant="{esc(c["merchant"])}"')
         if age_d == 0:
-            verify_pill = f'<p class="verified-pill">{icon("check")} آخر تحقق: {fresh_label(VERIFIED[sku])}</p>'
+            verify_pill = (f'<p class="verified-pill" {pill_attrs}>{icon("check")} آخر تحقق: '
+                           f'{rel_span(VERIFIED[sku])}</p>')
             age_note = ''
         elif age_d <= 2:
-            verify_pill = (f'<p class="verified-pill is-stale">آخر تحقق: {fresh_label(VERIFIED[sku])}'
+            verify_pill = (f'<p class="verified-pill is-stale" {pill_attrs}>آخر تحقق: {rel_span(VERIFIED[sku])}'
                            f' — السعر ممكن يكون اتغير عند {esc(c["merchant"])}</p>')
             age_note = ''
         else:
             verify_pill = ''
             age_note = (f'<p class="price-age is-old">السعر ده اتأكدنا منه {ar_date(VERIFIED.get(sku))}'
-                        f' — {fresh_label(VERIFIED[sku])}. ممكن يكون اتغير، والسعر الحالي على نون.</p>')
+                        f' — {rel_span(VERIFIED[sku])}. ممكن يكون اتغير، والسعر الحالي على نون.</p>')
         price_html = (f'<div class="purchase-value">{age_note}<p class="priceline"><bdi>{money(price)}</bdi> '
                       f'<small>{c["cur"]}</small>{old_html}</p>{badge}</div>{verify_pill}{save_line}{verdict}')
     else:
@@ -920,10 +938,10 @@ def product_page(cc, p, cat_items=None, hist=None):
             age_note = ''
         elif old_age == new_age:
             age_note = (f'<p class="sec-note">كل الأسعار هنا من قراءة واحدة، '
-                        f'{fresh_label(VERIFIED.get(sku))}.</p>')
+                        f'{rel_span(VERIFIED.get(sku))}.</p>')
         else:
             age_note = (f'<p class="sec-note">الأسعار هنا مش كلها من نفس اليوم: أقدمها '
-                        f'{fresh_label(VERIFIED.get(old_sku))} وأحدثها {fresh_label(VERIFIED.get(new_sku))}. '
+                        f'{rel_span(VERIFIED.get(old_sku))} وأحدثها {rel_span(VERIFIED.get(new_sku))}. '
                         f'المقارنة بسعر آخر قراءة لكل منتج، وبين أقدمهم وأحدثهم '
                         f'{days_word(old_age - new_age)} فرق.</p>')
         peers += (f'<section class="related peers cheaper"><div class="sec-head"><h2>أرخص منه في نفس القسم</h2>'
