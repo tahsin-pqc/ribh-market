@@ -65,6 +65,19 @@ def main():
         out[cc] = {pid(p[3]): [p[1], p[2], verified.get(pid(p[3])) or ""] for p in doc["products"]}
         out["counts"][cc] = len(out[cc])
 
+    # priced vs unpriced, recorded as a state rather than a missing number: a product
+    # whose last read is older than 14 days stops showing a price, and the count of
+    # each has to be reportable without guessing from a zero
+    day_d = datetime.date.fromisoformat(day)
+    out["price_state"] = {"priced": {}, "store": {}}
+    for cc in ("eg", "ae"):
+        for sku, row in (out.get(cc) or {}).items():
+            iso = row[2]
+            age = None if not iso else (day_d - datetime.date.fromisoformat(iso)).days
+            state = "priced" if (row[0] and age is not None and age <= 14) else "store"
+            row.append(state)
+            out["price_state"][state][cc] = out["price_state"][state].get(cc, 0) + 1
+
     prev = None
     for f in state_files():
         stem = f.name[:-3] if f.name.endswith(".gz") else f.name[:-5]
@@ -98,7 +111,7 @@ def main():
     plain = DATA / "state" / f"{day}.json"
     if plain.exists():
         plain.unlink()
-    print(day, out["counts"], "->", dest.relative_to(ROOT),
+    print(day, out["counts"], "priced", {k: sum(v.values()) for k, v in out["price_state"].items()}, "->", dest.relative_to(ROOT),
           f"({dest.stat().st_size // 1024} KB from {len(blob) // 1024} KB)")
     return 0
 

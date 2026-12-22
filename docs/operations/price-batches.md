@@ -58,6 +58,13 @@ product pages, write the parsed prices into `data/*.json`, rebuild, run the chec
    it is partial by design; the nightly job never does. A file that looks valid is worse than a
    failed run.
 
+11. **A price older than fourteen days is not printed.** `PRICE_MAX_AGE_DAYS` in `static.py` sends
+   any product whose last read is older than 14 days to «السعر عند المتجر» with the link out, instead
+   of a number nobody has checked in a fortnight. Fourteen is the display line; the three-day line in
+   `~/rebh-queue-rules.md` governs promotion, and the two answer different questions. The state file
+   records each product as `priced` or `store` rather than leaving the number missing, so the counts
+   can be reported: on 22 December, 18,968 priced and 13 already at the store.
+
 ## Order of operations
 
 ```sh
