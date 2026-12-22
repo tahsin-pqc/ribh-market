@@ -47,22 +47,27 @@ def main():
                 problems.append(f"{cc}:{sku} shows a price with no verification date")
 
     # rule 4: a discount percentage is the merchant's printed number, never ours
+    # keyed by market and sku: the same sku can exist in both catalogues with two
+    # different merchant percentages, and a sku-only key made the check compare one
+    # market's printed figure against the other's page
     pct = {}
     for cc in ("eg", "ae"):
         f = DATA / f"{cc}.json"
         if f.exists():
-            pct.update(json.loads(f.read_text("utf-8")).get("merchant_pct") or {})
+            for sku, val in (json.loads(f.read_text("utf-8")).get("merchant_pct") or {}).items():
+                pct[(cc, sku)] = val
     for page in sorted(ROOT.glob("p/*/*/index.html")):
+        cc = page.parent.parent.name
         sku = page.parent.name
         html = page.read_text("utf-8")
         i = html.find('class="purchase-value"')   # the page's own price block, never a related card
         m = re.search(r'خصم\s*<bdi>(\d+)%</bdi>', html[i:i+600] if i >= 0 else '')
         if m:
             shown = int(m.group(1))
-            if sku not in pct:
+            if (cc, sku) not in pct:
                 problems.append(f"{page.relative_to(ROOT)} prints خصم {shown}% with no merchant figure stored")
-            elif int(pct[sku]) != shown:
-                problems.append(f"{page.relative_to(ROOT)} prints خصم {shown}% but the merchant printed {pct[sku]}%")
+            elif int(pct[(cc, sku)]) != shown:
+                problems.append(f"{page.relative_to(ROOT)} prints خصم {shown}% but the merchant printed {pct[(cc, sku)]}%")
 
     for page in sorted(ROOT.glob("budget/*/*/*/index.html")):
         html = page.read_text("utf-8")
