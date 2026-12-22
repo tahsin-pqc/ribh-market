@@ -42,12 +42,14 @@
         return;
       }
       el.classList.add('is-stale');
-      if (!el.dataset.noted) {
+      // the build already prints the warning on a pill it knew was stale; only a
+      // pill that was green when the page was built needs it added here
+      if (!el.dataset.noted && !/ممكن يكون اتغير/.test(el.textContent)) {
         const note = document.createElement('span');
         note.textContent = ` — السعر ممكن يكون اتغير عند ${merchant}`;
         el.appendChild(note);
-        el.dataset.noted = '1';
       }
+      el.dataset.noted = '1';
     });
   };
 
