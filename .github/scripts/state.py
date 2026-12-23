@@ -55,7 +55,8 @@ def main():
     if day != today and os.environ.get("SNAPSHOT_ALLOW_PAST") != "1":
         print(f"FAILED: refusing to write state for {day}: today is {today}. A past day is closed.")
         return 1
-    out = {"date": day, "counts": {}}
+    # see docs/operations/price-batches.md rule 9: this is the catalogue, not the readings
+    out = {"kind": "catalogue-state", "date": day, "counts": {}}
     for cc in ("eg", "ae"):
         f = DATA / f"{cc}.json"
         if not f.exists():

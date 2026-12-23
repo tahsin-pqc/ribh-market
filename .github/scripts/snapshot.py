@@ -29,7 +29,9 @@ def main():
         print(f"refusing to write {day}: today is {today}. A past day is closed; "
               f"set SNAPSHOT_ALLOW_PAST=1 only for a deliberate repair.")
         return 1
-    out = {"date": day}
+    # the kind is written into the file so no reader can mistake a readings list for
+    # the catalogue snapshot: they are different objects with different sizes
+    out = {"kind": "readings", "date": day}
     counts = {}
     for cc in ("eg", "ae"):
         f = DATA / f"{cc}.json"
