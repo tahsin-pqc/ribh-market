@@ -277,11 +277,13 @@ def tier_of(sku):
 
 # Past this many days the page stops printing a number and sends the reader to the
 # store instead, which is the same state a product with no readable buy box already
-# uses. Thirty, not fourteen: a price with its check date printed beside it is a
-# dated observation, and hiding 89% of the shop in one morning would read as a shop
-# that does not know its own prices. The three-day line that governs promotion is a
-# different question and lives in the queue rules.
-PRICE_MAX_AGE_DAYS = 30
+# uses. A hundred and twenty days, not thirty: at 160 reads a day the rotation takes
+# 119 days, so this window is the one the read budget can actually hold, and nothing
+# falls off a cliff while the catalogue-size decision is pending. The number still
+# carries its own check date, so a four-month-old price is a dated observation, not
+# a claim of freshness. The three-day line that governs promotion is a different
+# question and lives in the queue rules.
+PRICE_MAX_AGE_DAYS = 120
 
 
 def shows_price(sku):
