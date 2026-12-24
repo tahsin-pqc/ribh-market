@@ -65,6 +65,15 @@ product pages, write the parsed prices into `data/*.json`, rebuild, run the chec
    records each product as `priced` or `store` rather than leaving the number missing, so the counts
    can be reported: on 22 December, 18,968 priced and 13 already at the store.
 
+12. **`ops/refresh-queue.txt` is how another pipeline asks for one product now.** One SKU per line,
+   written by whatever is about to render a clip, a post or a pin that links to that product. The next
+   price fire reads every SKU in the file before anything else, then deletes the lines it read. It is a
+   request for a re-read, not a price: the fire still reads the buy box, still applies the guards, and
+   still parks a product that has no readable price. On 24 December a 17:00 video was held because the
+   page it linked to, `/p/eg/N70012463V/`, still carried 495 from an 18 December reading while noon had
+   435; the noon batch had that product in its rotation but had not reached it, and the file exists so
+   the pipeline can pull one product forward instead of waiting its turn.
+
 ## Order of operations
 
 ```sh
