@@ -83,6 +83,15 @@ product pages, write the parsed prices into `data/*.json`, rebuild, run the chec
    after the first sweep and before the 09:00 posts; the freshness guard treats "nothing verified
    today" as the clock, not a fault, until 09:00 Cairo and as a broken process after it.
 
+14. **A refresh request can arrive as a GitHub issue.** The content lane can read this repository and
+   open issues but cannot write files here, so `ops/refresh-queue.txt` is only half the channel. An open
+   issue whose title starts with `refresh:` and names SKUs (title or body, one per line or separated)
+   is a request to verify exactly those products before the next post. The sweep reads them with
+   `.github/scripts/refresh_issues.py list`, reads the products in the browser, then answers with
+   `... done --issue N --verified YYYY-MM-DD --url <live page>`, which comments the date and closes the
+   issue. An issue is closed only when its SKU carries that day's check on the live page; a SKU that
+   cannot be read keeps its issue open and is named in the fire report.
+
 ## Order of operations
 
 ```sh
