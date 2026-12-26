@@ -1,14 +1,14 @@
 {
  "what": "the last price refresh that actually re-read noon, written by the sweep that did it",
  "date": "2026-12-26",
- "fire": "15:00",
- "finished_at": "2026-12-26T15:26:28+0200",
+ "fire": "16:20 pre-slot refresh (issue #3)",
+ "finished_at": "2026-12-26T16:23:55+0200",
  "status": "ok",
- "products_verified_that_day": 79,
- "reads": 40,
- "priced": 38,
- "thin": 2,
+ "products_verified_that_day": 80,
+ "reads": 1,
+ "priced": 1,
+ "thin": 0,
  "promoted_past_three_days": 10,
- "config": "config-b",
- "note": "config-c degraded mid-fire (blocked, ~30s a page, empty bodies); config-b carried the rest at 5s a page"
+ "config": "config-h",
+ "note": "Z4EBFE756BFF5AEAFCDD3Z for the 17:00 slot; price unchanged at 351 from 1700, 79% as noon prints it"
 }
