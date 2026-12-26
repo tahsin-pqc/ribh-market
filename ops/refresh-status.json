@@ -1,14 +1,14 @@
 {
  "what": "the last price refresh that actually re-read noon, written by the sweep that did it",
- "date": "2026-12-25",
- "fire": "18:00",
- "finished_at": "2026-12-25T18:35:00+02:00",
+ "date": "2026-12-26",
+ "fire": "morning refresh (run by hand; the first scheduled fire moves to 07:00 from 27 Dec)",
+ "finished_at": "2026-12-26T08:47:49+0200",
  "status": "ok",
- "products_verified_that_day": 157,
+ "products_verified_that_day": 40,
  "reads": 40,
- "priced": 39,
- "thin": 1,
- "promoted_past_three_days": 12,
- "config": "config-c",
- "note": "one promoted page returned an empty body and stayed unread; a date in this file that is not today means no refresh has run yet today"
+ "priced": 40,
+ "thin": 0,
+ "promoted_past_three_days": 39,
+ "config": "config-h",
+ "note": "first refresh of 26 December"
 }
