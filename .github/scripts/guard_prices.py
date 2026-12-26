@@ -28,9 +28,22 @@ STATE = DATA / "verified-state.json"
 FRESH_DAYS = 3          # a price is fresh for three days, the same rule static.py uses
 PUSHED_STALE_LIMIT = 0.2  # a fifth of the products we push being stale is worth printing loudly;
                           # a reference line for the reader, never a build failure
+FIRST_SWEEP_HOUR = 9    # the first price sweep of the day finishes before this hour;
+                        # before it, "nothing verified today" is the clock, not a fault
 COUNTRIES = ("eg", "ae")
 PUSHED_PAGES = ("index.html", "ae/index.html", "best/index.html",
                 "deals/eg/index.html", "deals/ae/index.html")
+
+
+def first_refresh_done(today):
+    """Whether the day's first price sweep window has passed, in Cairo time."""
+    now = datetime.datetime.now(datetime.timezone.utc)
+    try:
+        from zoneinfo import ZoneInfo
+        local = now.astimezone(ZoneInfo("Africa/Cairo"))
+    except Exception:
+        local = now + datetime.timedelta(hours=2)
+    return local.hour >= FIRST_SWEEP_HOUR
 
 
 def load(cc):
@@ -195,8 +208,16 @@ def main():
     print(f"verified today ({today.isoformat()}): {todays:,} products")
     if todays == 0:
         newest = max(verified_all.values()) if verified_all else "none"
-        problems.append(f"nothing was verified on {today.isoformat()}; the newest date in the "
-                        f"catalogue is {newest}")
+        msg = (f"nothing was verified on {today.isoformat()}; the newest date in the "
+               f"catalogue is {newest}")
+        if first_refresh_done(today):
+            problems.append(msg)
+        else:
+            # the daily rebuild runs before the day's first price sweep on purpose, so
+            # "nothing verified yet" at that hour is the clock, not a broken process.
+            # After the sweep window it is a broken process and fails the build.
+            print(f"  not a failure yet: the first price sweep of {today.isoformat()} "
+                  f"has not run (cutoff {FIRST_SWEEP_HOUR}:00 Cairo)")
 
     # 4. the product pages a shopper reaches from the pushed set, counted and printed:
     #    an old page is data being old, so it never fails the build

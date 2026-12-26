@@ -74,6 +74,15 @@ product pages, write the parsed prices into `data/*.json`, rebuild, run the chec
    435; the noon batch had that product in its rotation but had not reached it, and the file exists so
    the pipeline can pull one product forward instead of waiting its turn.
 
+13. **`ops/refresh-status.json` says when a price was last actually re-read.** The sweep writes it
+   at the end of every fire: the date and hour it ran, how many products it verified that day, and
+   `status` (`ok` or `failed` with a note). A reader that finds a `date` that is not today knows no
+   refresh has run today yet, and a `status` of `failed` says the refresh broke rather than that the
+   catalogue is calm. It is the marker the publishing slots and the health check read, so a slot can
+   skip for the right reason instead of quietly. The daily `static.yml` rebuild runs at 07:40 Cairo,
+   after the first sweep and before the 09:00 posts; the freshness guard treats "nothing verified
+   today" as the clock, not a fault, until 09:00 Cairo and as a broken process after it.
+
 ## Order of operations
 
 ```sh

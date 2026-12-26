@@ -518,14 +518,17 @@ def fresh_label(iso):
 
 
 def rel_span(iso):
-    """The freshness word, in a span the browser can recompute.
+    """The date the price was actually read, printed as a date.
 
-    A static page bakes the day it was built into a word like «امبارح», so the
-    label went on claiming yesterday for as long as nothing rebuilt the page. The
-    span carries the reading's own date and app.js rewrites the word against the
-    visitor's today. The date is never inferred: it is the product's own check date.
+    This used to be a word («النهاردة», «امبارح») recomputed in the browser, which
+    was only true while the build and the reader agreed on what day it was. On the
+    morning of 26 December 2026 a page built the day before still said «النهاردة»,
+    and that word meant 25 December. A date cannot drift that way: it is the
+    product's own check date, printed as written, and a reader can compare it with
+    today without trusting us. The span keeps its class and its data-verified
+    attribute so app.js can still judge staleness from the same date.
     """
-    return f'<span class="rel" data-verified="{esc(iso or "")}">{fresh_label(iso)}</span>'
+    return f'<span class="rel" data-verified="{esc(iso or "")}">{ar_date(iso) if iso else ""}</span>'
 
 
 def days_word(n):

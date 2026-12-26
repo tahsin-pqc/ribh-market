@@ -22,12 +22,10 @@
     days <= 10 ? `قبل ${days} أيام` : null;
 
   const refreshFreshness = () => {
-    document.querySelectorAll('.rel[data-verified]').forEach(el => {
-      const days = dayDiff(el.dataset.verified);
-      if (days === null) return;
-      const word = relWord(days);
-      if (word) el.textContent = word;
-    });
+    /* The .rel label is the date the price was read, printed by the generator, and
+       it is not rewritten here: a word like «امبارح» is only true while the build
+       and the reader agree on the day, and on 26 December 2026 «النهاردة» on a
+       page built the day before meant 25 December. */
     document.querySelectorAll('.verified-pill[data-verified]').forEach(el => {
       const days = dayDiff(el.dataset.verified);
       if (days === null || days < 1) return;
